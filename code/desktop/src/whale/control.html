@@ -1,0 +1,3364 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>屿伴 · 控制台</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --panel:#ffffff; --side:#fbfbfd; --line:#e8eaf0; --text:#1f2330;
+    --muted:#8a91a3; --brand:#4d6bfe; --brand-soft:#eef1ff; --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.55 "Microsoft YaHei UI","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+    display:flex;flex-direction:column;
+  }
+  header{
+    height:52px;flex:0 0 52px;display:flex;align-items:center;gap:10px;padding:0 16px;
+    background:var(--panel);border-bottom:1px solid var(--line);
+  }
+  .logo{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#4d6bfe,#8b5cf6);display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+  header h1{font-size:14px;font-weight:600;margin:0}
+  header .badge{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+  main{flex:1;display:flex;min-height:0}
+  nav{
+    width:184px;flex:0 0 184px;background:var(--side);border-right:1px solid var(--line);
+    padding:10px 8px;display:flex;flex-direction:column;gap:2px;
+  }
+  nav button{
+    all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;
+    font-size:13px;color:#4b5265;
+  }
+  nav button:hover{background:#f1f3f8}
+  nav button.on{background:var(--brand-soft);color:var(--brand);font-weight:600}
+  section{flex:1;overflow:auto;padding:18px 20px 26px}
+  .page{display:none}
+  .page.on{display:block}
+  h2{font-size:16px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:12.5px;margin:0 0 16px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .card .k{color:var(--muted);font-size:12px}
+  .card .v{font-size:20px;font-weight:650;margin-top:2px;letter-spacing:.2px}
+  .card .v small{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px}
+  .block{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .block h3{margin:0 0 10px;font-size:13.5px}
+  .row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px dashed #eef0f5}
+  .row:first-of-type{border-top:0}
+  .row label{flex:0 0 96px;color:#4b5265;font-size:13px}
+  .row .grow{flex:1;min-width:0}
+  .hint{color:var(--muted);font-size:12px}
+  input[type=text],input[type=password],select,input[type=number]{
+    width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;
+    font-size:13px;color:var(--text);outline:none;
+  }
+  input:focus,select:focus{border-color:#c7d2fe;box-shadow:0 0 0 3px #eef1ff}
+  input[type=range]{width:100%}
+  .btn{all:unset;cursor:pointer;padding:7px 13px;border-radius:8px;background:var(--brand);color:#fff;font-size:13px;font-weight:600}
+  .btn.ghost{background:#fff;color:#3b4256;border:1px solid var(--line);font-weight:500}
+  .btn:hover{filter:brightness(1.04)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 9px;border-radius:999px;background:#f3f4f8;color:#5b6376}
+  .chip.ok{background:#ecfdf3;color:var(--ok)}
+  .chip.warn{background:#fff7ed;color:var(--warn)}
+  .chip.bad{background:#fef2f2;color:var(--bad)}
+  .roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+  .errbox{margin-top:10px;border:1px solid #fecaca;background:#fff5f5;border-radius:10px;padding:12px 14px}
+  .errbox .etitle{color:#dc2626;font-weight:700;font-size:13px;margin-bottom:6px}
+  .errbox .emsg{font-size:13px;color:#7f1d1d;margin-bottom:6px;word-break:break-word}
+  .errbox .efix{font-size:12.5px;color:#8a5a2b;line-height:1.7;margin-bottom:10px}
+  .errbox .ebtns{display:flex;gap:8px;flex-wrap:wrap}
+  .role{position:relative;border:2px solid transparent;border-radius:10px;background:#f6f7fb;padding:8px;cursor:pointer;text-align:center}
+  .role.on{border-color:var(--brand);background:var(--brand-soft)}
+  .role img{width:64px;height:64px;object-fit:contain;display:block;margin:0 auto 6px}
+  .role span{font-size:12px;color:#4b5265}
+  .role-del{
+    position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);
+    background:#fff;color:#9aa3b8;font-size:13px;line-height:1;cursor:pointer;padding:0;
+  }
+  .role-del:hover{background:#fef2f2;color:#dc2626;border-color:#fecaca}
+  .role.noimg img{display:none}
+  .role.noimg::before{content:'默认';display:block;height:64px;line-height:64px;font-size:26px;font-weight:700;color:#9aa3b8;text-align:center}
+  .role img.noimg{display:none}
+  .steps{counter-reset:s;margin:0;padding:0;list-style:none}
+  .steps li{counter-increment:s;position:relative;padding:0 0 12px 30px;font-size:13px;color:#3d4457}
+  .steps li::before{
+    content:counter(s);position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;
+    background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:700;display:grid;place-items:center;
+  }
+  .kv{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .matte-stage{width:150px;height:150px;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;overflow:hidden;background:
+    linear-gradient(45deg,#eef0f5 25%,transparent 25%,transparent 75%,#eef0f5 75%) 0 0/16px 16px,
+    linear-gradient(45deg,#eef0f5 25%,transparent 25%,transparent 75%,#eef0f5 75%) 8px 8px/16px 16px,#fff}
+  .matte-stage img{max-width:100%;max-height:100%;object-fit:contain}
+  .segtabs{display:inline-flex;gap:4px;background:#eef0f5;border-radius:10px;padding:3px;margin:0 0 14px}
+  .seg{all:unset;cursor:pointer;padding:6px 16px;border-radius:8px;font-size:13px;color:#4b5265;display:inline-flex;align-items:center;gap:6px}
+  .seg.on{background:#fff;color:var(--brand);font-weight:600;box-shadow:0 1px 3px rgba(15,20,35,.08)}
+  .seg-n{font-size:11px;background:#dfe3ee;color:#5b6376;border-radius:999px;padding:0 6px}
+  .seg.on .seg-n{background:var(--brand-soft);color:var(--brand)}
+  .wheel-pop{position:fixed;z-index:30;width:340px;background:#fff;border:1px solid var(--line);
+    border-radius:14px;box-shadow:0 18px 46px rgba(15,20,35,.22);padding:14px 16px}
+  .wp-daterow{display:flex;align-items:center;gap:8px;margin-bottom:8px;background:#f7f8fa;border-radius:10px;padding:6px 8px}
+  .wp-arrow{all:unset;cursor:pointer;width:28px;height:28px;border-radius:8px;background:#fff;border:1px solid var(--line);
+    display:grid;place-items:center;font-size:16px;color:#4b5265}
+  .wp-arrow:hover{background:#eef1ff;color:var(--brand)}
+  .wp-date{flex:1;text-align:center;font-size:13.5px;font-weight:600;color:#1f2330}
+  .wp-today{all:unset;cursor:pointer;font-size:12px;color:var(--brand);padding:4px 8px;border-radius:8px}
+  .wp-today:hover{background:var(--brand-soft)}
+  .wp-labels{display:flex;justify-content:space-around;margin-top:6px;font-size:11px;color:var(--muted)}  .wp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .wp-title{font-size:13px;font-weight:600;color:#2b3245}
+  .wp-cur{font-size:12px;color:var(--brand);font-weight:600}
+  .wp-cols{display:flex;gap:6px;position:relative;height:190px;
+    background:#f7f8fa;border-radius:10px;padding:0 4px}
+  .wp-cols::before{content:'';position:absolute;left:6px;right:6px;top:50%;height:34px;margin-top:-17px;
+    border-top:1px solid #e2e6f0;border-bottom:1px solid #e2e6f0;background:rgba(77,107,254,.06);
+    border-radius:6px;pointer-events:none;z-index:1}
+  .wp-col{flex:1;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;
+    padding:78px 0;text-align:center;position:relative;z-index:2}
+  .wp-col::-webkit-scrollbar{display:none}
+  .wp-item{height:34px;line-height:34px;font-size:15px;color:#9aa3b8;
+    cursor:pointer;border-radius:6px;transition:color .12s}
+  .wp-item.on{color:#1f2330;font-weight:700}
+  .wp-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}  .due-modal{position:fixed;inset:0;z-index:40;background:rgba(15,20,35,.38);display:flex;align-items:center;justify-content:center}
+  .due-card{width:min(520px,92vw);background:#fff;border-radius:18px;padding:16px 20px 14px;
+    box-shadow:0 24px 60px rgba(15,20,35,.28)}
+  .due-head{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 12px}
+  .due-text{all:unset;cursor:pointer;font-size:14px;color:#4d6bfe;padding:4px 6px;border-radius:8px}
+  .due-text:hover{background:var(--brand-soft)}
+  .due-text.primary{font-weight:700}
+  .due-title{font-size:15px;font-weight:700;color:#1f2330}
+  .due-wheel{display:flex;height:220px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;position:relative}
+  .due-wheel::before{content:'';position:absolute;left:0;right:0;top:88px;height:44px;
+    border-top:1px solid #dfe4f0;border-bottom:1px solid #dfe4f0;background:rgba(77,107,254,.055);
+    pointer-events:none;z-index:3}
+  .due-wheel .wp-col{flex:1;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;padding:88px 0;text-align:center;position:relative}
+  .due-wheel .wp-col::-webkit-scrollbar{display:none}
+  .due-wheel .wp-col + .wp-col{border-left:1px solid var(--line)}
+  .due-wheel .wp-item{height:44px;line-height:44px;font-size:17px;color:#b9c0d0;cursor:pointer}
+  .due-wheel .wp-item.on{color:#1f2330;font-weight:700;font-size:18px}
+  .due-rep{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .due-rep-label{font-size:13px;color:#4b5265}
+  .due-rep-chips{display:flex;gap:8px;flex-wrap:wrap}
+  .due-chip{all:unset;cursor:pointer;padding:6px 14px;border-radius:999px;border:1px solid var(--line);
+    font-size:13px;color:#3b4256;background:#fff}
+  .due-chip.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+  .due-foot{margin-top:12px;font-size:12px;color:#16a34a}
+  .due-btns{display:flex;justify-content:flex-end;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+  .due-sub{font-size:12px;color:var(--muted);margin-left:auto}  /* 设置页：勾选项不要被挤成多行 */
+  #page-settings label.hint{white-space:nowrap;font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+  #page-settings .grow{min-width:0}
+
+  /* 设置页子标签 */
+  .set-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  .set-tab{padding:7px 14px;border-radius:9px;border:1px solid var(--line);background:#fff;
+    font-size:12.5px;color:#4a5568;cursor:pointer}
+  .set-tab:hover{background:#f5f7fb}
+  .set-tab.on{background:#eef3ff;border-color:#c7d7ff;color:#2b58d6;font-weight:600}
+
+
+  .set-pane{display:none}
+  .set-pane.on{display:block}
+
+
+  /* 状态卡里的宠物总开关 */
+  .pet-switch{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    margin:12px 0 16px;padding:14px 16px;border-radius:14px;
+    background:linear-gradient(135deg,#eef4ff 0%,#f6f0ff 55%,#fff6f9 100%);
+    border:1px solid #e3e9ff;box-shadow:0 6px 18px rgba(66,99,255,.08)}
+  .ps-left{display:flex;align-items:center;gap:12px;min-width:160px}
+  .ps-dot{width:12px;height:12px;border-radius:50%;background:#22c55e;flex:0 0 auto;
+    box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:psPulse 1.8s ease-in-out infinite}
+  .ps-dot.off{background:#94a3b8;box-shadow:0 0 0 4px rgba(148,163,184,.18);animation:none}
+  @keyframes psPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.18);opacity:.75}}
+  .ps-text b{display:block;font-size:15px;line-height:1.2}
+  .ps-text small{font-size:11.5px;color:var(--muted)}
+  .ps-btns{display:flex;gap:10px;flex-wrap:wrap}
+  .ps-btn{display:inline-flex;align-items:center;gap:7px;padding:10px 20px;border-radius:11px;
+    font-size:13.5px;font-weight:600;cursor:pointer;border:1px solid transparent;
+    transition:transform .15s ease,box-shadow .2s ease,background .2s ease}
+  .ps-btn:active{transform:scale(.97)}
+  /* 两个按钮默认都是白底；只有「当前状态」对应的那一个填色 */
+  .ps-btn{color:#475569;background:#fff;border-color:#e2e8f0}
+  .ps-on:hover{transform:translateY(-1px);border-color:#bfd4ff;background:#f5f8ff;color:#2563eb}
+  .ps-off:hover{transform:translateY(-1px);background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+  /* 运行中：开启按钮 = 蓝色实心 */
+  .ps-on.is-active{color:#fff;background:linear-gradient(135deg,#3b82f6,#6366f1);
+    border-color:transparent;box-shadow:0 8px 20px rgba(59,130,246,.38)}
+  .ps-on.is-active:hover{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;
+    box-shadow:0 12px 26px rgba(59,130,246,.48)}
+  /* 已关闭：关闭按钮 = 红色实心 */
+  .ps-off.is-active{color:#fff;background:linear-gradient(135deg,#f87171,#fb7185);
+    border-color:transparent;box-shadow:0 8px 20px rgba(248,113,113,.38)}
+  .ps-off.is-active:hover{background:linear-gradient(135deg,#f87171,#fb7185);color:#fff;
+    box-shadow:0 12px 26px rgba(248,113,113,.48)}
+
+
+
+  .pv-duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 4px}
+  .pv-duo .pv-wrap{margin:0}
+  @media (max-width:760px){.pv-duo{grid-template-columns:1fr}}
+
+
+  /* 屏幕光辉：真实光带渲染（CSS） */
+  .glow-stage{position:relative;height:300px;margin:10px 14px 14px;border-radius:12px;overflow:hidden;
+    background:radial-gradient(120% 120% at 70% 40%, #16233c 0%, #0b1220 60%, #070b14 100%)}
+  .gs-edge{position:absolute;top:0;bottom:0;right:0;width:42px;
+    background:linear-gradient(90deg, rgba(2,6,18,0), rgba(2,6,18,.92))}
+  .gs-edge::before{content:'';position:absolute;left:0;top:0;bottom:0;width:1px;
+    background:rgba(148,163,184,.35)}
+  .glow-band{position:absolute;right:36px;top:50%;transform:translateY(0) translateY(-50%);
+    width:14px;background:linear-gradient(to bottom, rgba(63,193,255,0), rgba(63,193,255,.95), rgba(155,92,255,0));
+    border-radius:4px;filter:brightness(1.8) saturate(1.15);
+    box-shadow:0 0 22px 6px rgba(63,193,255,.45);animation:glowBreath 10s linear infinite}
+  .glow-band::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);
+    background:rgba(255,255,255,.85);filter:blur(.5px)}
+  @keyframes glowBreath{
+    0%,80%{opacity:1}
+    84%{opacity:.45}
+    88%{opacity:1}
+    92%{opacity:.45}
+    96%,100%{opacity:1}
+  }
+  .gs-label{position:absolute;right:52px;top:10px;color:#94a3b8;font-size:11px;letter-spacing:.03em}
+  .gs-meta{position:absolute;left:12px;bottom:10px;color:#94a3b8;font-size:11.5px}
+
+
+  /* 屏幕光辉：照搬宠物端设置卡片的预览与配色样式 */
+  .glow-card{margin:14px 0 4px;padding:16px 18px 18px;border-radius:14px;background:#fff;border:1px solid var(--line)}
+  .pet-glow-preview{position:relative;height:190px;border-radius:10px;overflow:hidden;
+    background:linear-gradient(160deg,#141a2e,#0d1120);border:1px solid rgba(60,80,130,.35)}
+  .pet-glow-preview .pgp-edge{position:absolute;right:0;top:50%;width:10px;height:160px;margin-top:-80px;
+    background:linear-gradient(to bottom,rgba(var(--glow-b),0) 0%,rgba(var(--glow-b),.9) 20%,rgba(var(--glow-a),1) 45%,rgba(var(--glow-c),1) 50%,rgba(var(--glow-a),1) 55%,rgba(var(--glow-b),.9) 80%,rgba(var(--glow-b),0) 100%);
+    box-shadow:0 0 18px 4px rgba(var(--glow-a),.45);
+    animation:glowBreath 10s linear infinite}
+  .pet-glow-preview .pgp-drop{position:absolute;right:0;top:50%;width:40px;height:40px;margin-top:-20px;
+    border-radius:50%;transform:translateX(50%);background:radial-gradient(circle at 32% 32%,#fff,#cfe0ff 70%,#9cc0f0);
+    box-shadow:0 0 16px 3px rgba(160,200,255,.45)}
+  .pet-glow-preview .pgp-tip{position:absolute;left:12px;top:10px;color:#8ea3d6;font-size:11.5px;line-height:1.55}
+  .glow-cap{margin:12px 0 8px;color:var(--muted);font-size:12px;line-height:1.6}
+  .pet-glow-swatches{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .pet-glow-swatch{height:30px;border-radius:9px;border:2px solid transparent;cursor:pointer;
+    padding:0 14px;color:#fff;font-size:12.5px;font-weight:600}
+  .pet-glow-swatch.on{border-color:#203170;box-shadow:0 0 0 2px rgba(32,49,112,.18)}
+  .pet-glow-custom{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;
+    flex-wrap:wrap;margin-top:12px}
+  .pet-glow-custom input[type=color]{width:40px;height:28px;padding:0;border:1px solid var(--line);
+    border-radius:7px;background:#fff;cursor:pointer}
+  .glow-actions{display:flex;justify-content:flex-end;margin-top:14px}
+  @keyframes glowBreath{0%,80%{opacity:1}82.5%{opacity:.49}85%{opacity:.28}87.5%{opacity:.49}90%,100%{opacity:1}}
+
+
+  /* 悬浮球封面图库（照角色卡的样式） */
+  .face-grid{display:flex;gap:10px;flex-wrap:wrap}
+  .face-card{position:relative;width:104px;border-radius:12px;border:2px solid var(--line);
+    background:#f7f9fd;padding:8px 6px 6px;cursor:pointer;text-align:center;transition:all .15s}
+  .face-card:hover{border-color:#c7d7ff;transform:translateY(-1px)}
+  .face-card.on{border-color:#3b82f6;box-shadow:0 6px 16px rgba(59,130,246,.18);background:#eef3ff}
+  .face-card img{width:78px;height:78px;border-radius:50%;object-fit:cover;display:block;margin:2px auto 6px;background:#fff}
+  .face-card .fname{font-size:11.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .face-card .fdel{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;
+    border:none;background:rgba(15,23,42,.55);color:#fff;font-size:11px;line-height:18px;cursor:pointer;display:none}
+  .face-card:hover .fdel{display:block}
+  .face-card.follow img{object-fit:contain;background:#eef3ff;padding:4px}
+
+
+  .chat-hist-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fbfcff}
+  .chat-hist-item .ch-q{font-size:12.5px;color:#203170;font-weight:600;line-height:1.5}
+  .chat-hist-item .ch-a{font-size:12.5px;color:#475569;margin-top:4px;line-height:1.6;max-height:120px;overflow:auto}
+  .chat-hist-item .ch-t{font-size:11px;color:var(--muted);margin-top:6px}
+
+  /* 效果展示面板（照宠物设置里的深色预览做） */
+  .pv-wrap{margin:14px 0 4px;border-radius:14px;overflow:hidden;
+    border:1px solid rgba(148,163,184,.25);background:#0b1220;
+    box-shadow:0 10px 28px rgba(15,23,42,.18)}
+  .pv-head{color:#e2e8f0;font-size:13px;font-weight:700;letter-spacing:.02em;
+    padding:12px 14px 0}
+  .pv-sub{color:#94a3b8;font-size:11.5px;line-height:1.6;padding:4px 14px 0}
+  .pv-canvas{display:block;width:100%;height:auto;margin:8px 0 0}
+
+  /* ===== 天气页（参照 weather-vue：玻璃卡片 + 天气主题渐变） ===== */
+  .wx-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .wx-bar input{flex:1;min-width:200px}
+  .wx-hero{position:relative;overflow:hidden;border-radius:16px;padding:20px 22px 18px;margin-bottom:14px;
+    color:#fff;box-shadow:0 12px 30px rgba(18,52,84,.16);
+    background:linear-gradient(150deg,#3f86cf,#86cdf0)}
+  .wx-hero.wx-cloudy{background:linear-gradient(150deg,#4d6b80,#9ab2c2)}
+  .wx-hero.wx-rain{background:linear-gradient(150deg,#263b52,#54769a)}
+  .wx-hero.wx-snow{background:linear-gradient(150deg,#3b6285,#9dc9e4)}
+  .wx-hero.wx-haze{background:linear-gradient(150deg,#5c5649,#a39a86)}
+  .wx-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+  .wx-temp{font-size:66px;line-height:1;font-weight:300;letter-spacing:-3px}
+  .wx-temp sup{font-size:26px;vertical-align:super;letter-spacing:0}
+  .wx-city{font-size:15px;font-weight:700;margin-top:6px;opacity:.95}
+  .wx-cond{font-size:12.5px;opacity:.86;margin-top:2px}
+  .wx-hero-right{text-align:center;min-width:96px}
+  .wx-icon{font-size:52px;line-height:1}
+  .wx-feels{font-size:12px;opacity:.9;margin-top:6px}
+  .wx-metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:18px}
+  .wx-metric{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);
+    border-radius:10px;padding:8px 10px;backdrop-filter:blur(6px)}
+  .wx-m-label{font-size:11px;opacity:.85}
+  .wx-m-value{font-size:14px;font-weight:700;margin-top:3px}
+  .wx-warn{display:flex;flex-direction:column;gap:4px;margin-bottom:14px;padding:12px 14px;border-radius:12px;
+    background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:12.5px;line-height:1.7}
+  .wx-warn b{font-size:13px}
+  .wx-hours{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+  .wx-hour{flex:0 0 72px;text-align:center;background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:9px 6px}
+  .wx-h-time{font-size:11px;color:var(--muted)}
+  .wx-h-icon{font-size:20px;margin:5px 0}
+  .wx-h-temp{font-size:15px;font-weight:700}
+  .wx-h-pop{font-size:10.5px;color:#3b82f6;margin-top:3px;min-height:14px}
+  .wx-day{display:grid;grid-template-columns:66px 30px 1fr 150px 84px;align-items:center;gap:10px;
+    padding:9px 4px;border-bottom:1px dashed #eef0f5;font-size:13px}
+  .wx-day:last-child{border-bottom:0}
+  .wx-d-date b{font-size:13px}
+  .wx-d-date small{display:block;font-size:10.5px;color:var(--muted)}
+  .wx-d-icon{font-size:18px;text-align:center}
+  .wx-d-text{color:#3d4457}
+  .wx-d-bar{position:relative;height:6px;border-radius:999px;background:#eef1f7;overflow:hidden}
+  .wx-d-bar span{position:absolute;top:0;bottom:0;border-radius:999px;
+    background:linear-gradient(90deg,#7cc0f7,#4d8ff0)}
+  .wx-d-range{font-size:12px;color:var(--muted);text-align:right}
+  .wx-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+  .wx-air-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .wx-aqi-cat{font-size:26px;line-height:1}
+  .wx-aqi-num{font-size:13px;color:var(--muted);font-weight:600}
+  .wx-aqi-pri{font-size:11.5px;color:var(--muted)}
+  .wx-pol-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .wx-pol{background:#f7f9fd;border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+  .wx-pol span{font-size:11px;color:var(--muted);display:block}
+  .wx-pol b{font-size:13.5px}
+  .wx-pol small{font-size:10px;color:var(--muted);font-weight:400}
+  .wx-air-adv{margin-top:12px;font-size:12px;line-height:1.7;color:#5b6376;background:#f7f9fd;
+    border-radius:10px;padding:8px 10px}  .wx-air{display:flex;align-items:baseline;gap:10px}
+  .wx-air b{font-size:20px}
+  .wx-air span{font-size:12px;color:var(--muted)}
+  .wx-adv{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed #eef0f5}
+  .wx-adv:last-child{border-bottom:0}
+  .wx-adv-icon{font-size:16px;flex:0 0 22px}
+  .wx-adv b{font-size:12.5px;display:block}
+  .wx-adv small{font-size:11.5px;color:var(--muted)}
+  .wx-idx{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+  .wx-idx-card{background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .wx-idx-name{font-size:12px;color:var(--muted)}
+  .wx-idx-cat{font-size:15px;font-weight:700;margin:3px 0 4px}
+  .wx-idx-text{font-size:11.5px;color:#5b6376;line-height:1.6;max-height:44px;overflow:hidden}
+
+  .modal{position:fixed;inset:0;background:rgba(15,20,35,.42);display:flex;align-items:center;justify-content:center;z-index:20}
+  .modal-card{width:min(520px,86vw);background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 18px 50px rgba(15,20,35,.25)}
+  .m-title{color:#dc2626;font-weight:700;font-size:15px;margin-bottom:8px}
+  .m-msg{font-size:13.5px;color:#3d4457;line-height:1.75;margin-bottom:8px;word-break:break-word}
+  .m-fix{font-size:12.5px;color:#8a5a2b;line-height:1.75;margin-bottom:14px;background:#fff7ed;border-radius:8px;padding:8px 10px}
+  .m-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
+    background:#1f2330;color:#fff;font-size:12.5px;padding:8px 14px;border-radius:999px;opacity:0;
+    transition:opacity .18s ease;pointer-events:none;z-index:9;
+  }
+  .toast.on{opacity:.94}
+
+    /* 控制台手动抠图编辑器 */
+    .mm-overlay{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.45)}
+    .mm-card{background:#fff;border-radius:14px;box-shadow:0 24px 64px rgba(15,23,42,.28);width:min(1180px,94vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+    .mm-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #eef2f8;font-size:13px;color:#1f2937}
+    .mm-head .mm-tip{color:#6b7280;font-size:12px;flex:1}
+    .mm-x{border:none;background:transparent;font-size:16px;color:#9aa3b2;cursor:pointer}
+    .mm-x:hover{color:#e0433f}
+    .mm-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px;background:
+      repeating-conic-gradient(#eef1f6 0% 25%, #fff 0% 50%) 50% / 18px 18px;overflow:auto}
+    #mmCanvas{max-width:100%;max-height:62vh;cursor:crosshair;touch-action:none;box-shadow:0 2px 10px rgba(15,23,42,.08)}
+    .mm-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid #eef2f8;font-size:12px;color:#4b5563}
+    .mm-zoom{width:26px;height:26px;border-radius:8px;border:1px solid #dbe3f0;background:#fff;cursor:pointer}
+    .mm-lab{color:#6b7280}
+    #mmBrush{width:160px}
+    .mm-spacer{flex:1}
+
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">屿</div>
+  <h1>屿伴 · 控制台</h1>
+  <span class="badge" id="verBadge">P1</span>
+  <div style="flex:1"></div>
+  <span class="chip" id="petChip">宠物状态读取中…</span>
+</header>
+<main>
+  <nav>
+    <button data-page="overview" class="on">◱ 概览</button>
+    <button data-page="appearance">✦ 形象与外观</button>
+    <button data-page="notes">☑ 便签待办</button>
+    <button data-page="ball">◍ 悬浮球</button>
+    <button data-page="glow">▎ 屏幕光辉</button>
+    <button data-page="balance">◔ 余额曲线</button>
+    <button data-page="weather">☀ 天气查询</button>
+    <button data-page="settings">⚙ 设置</button>
+  </nav>
+  <section>
+    <!-- 概览 -->
+    <div class="page on" id="page-overview">
+      <h2>概览</h2>
+      <p class="sub">桌宠的运行状态汇总。数字来自本地配置与记账，除"刷新"按钮外不会发请求。</p>
+
+      <div class="cards">
+        <div class="card"><div class="k">今日已用</div><div class="v" id="ovBal">—<small>元</small></div></div>
+        <div class="card"><div class="k">近 7 天</div><div class="v" id="ovBal7">—<small>元</small></div></div>
+        <div class="card"><div class="k">语录池</div><div class="v" id="ovQuotes">—<small>条</small></div></div>
+        <div class="card"><div class="k">便签</div><div class="v" id="ovNotes">—<small>条</small></div></div>
+        <div class="card"><div class="k">待办</div><div class="v" id="ovTodos">—<small>条</small></div></div>
+        <div class="card"><div class="k">当前大小</div><div class="v" id="ovScale">—<small>×</small></div></div>
+      </div>
+
+      <div class="block">
+        <h3>状态</h3>
+      <div class="pet-switch" id="petSwitch">
+        <div class="ps-left">
+          <span class="ps-dot" id="psDot"></span>
+          <div class="ps-text">
+            <b id="psState">读取中…</b>
+            <small>桌面宠物 · 屿伴</small>
+          </div>
+        </div>
+        <div class="ps-btns">
+          <button class="ps-btn ps-on" id="btnPetShow" type="button">
+            <span class="ps-ico">◉</span><span>开启宠物</span>
+          </button>
+          <button class="ps-btn ps-off" id="btnPetHide" type="button">
+            <span class="ps-ico">◌</span><span>关闭宠物</span>
+          </button>
+        </div>
+      </div>
+        <div class="row"><label>宠物</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="chip" id="stPet">读取中…</span><span class="hint" id="stPetRole">—</span>
+        </div></div>
+        <div class="row"><label>对话模型</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="chip" id="stLlm">读取中…</span><span class="hint" id="stLlmModel">—</span>
+        </div></div>
+        <div class="row"><label>天气</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="chip" id="stWeather">读取中…</span><span class="hint" id="stWeatherCity">—</span>
+        </div></div>
+        <div class="row"><label>AI 抠图</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="chip" id="stBaidu">读取中…</span><span class="hint" id="stBaiduTtl">—</span>
+        </div></div>
+        <div class="row"><label>屏幕光辉</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="chip" id="stGlow">—</span><span class="hint" id="stGlowColor">—</span>
+        </div></div>
+        <div class="row"><label>语录刷新</label><div class="grow"><span class="hint" id="stQuotesAt">—</span></div></div>
+      </div>
+
+      <div class="block">
+        <h3>最近的待办 <span class="hint" id="ovTodoHint"></span></h3>
+        <div id="ovTodoList"><p class="hint">读取中…</p></div>
+      </div>
+
+      <div class="block">
+        <h3>快捷操作</h3>
+        <div class="row">
+          <label>宠物</label>
+          <div class="grow" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn ghost" id="btnReloadPet">重载宠物窗口</button>
+            <button class="btn ghost" id="btnRestoreBall">从悬浮球放出</button>
+            <button class="btn ghost" id="btnGoNotes">去写便签 / 待办</button>
+          </div>
+        </div>
+        <div class="row">
+          <label>启动</label>
+          <div class="grow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <label class="hint"><input type="checkbox" id="autoStartChk" /> 开机自动启动屿伴</label>
+            <span class="chip" id="autoStartChip" style="display:none">—</span>
+          </div>
+        </div>
+        <div class="row">
+          <label>数据</label>
+          <div class="grow" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn ghost" id="btnRefreshBal">刷新余额</button>
+            <button class="btn ghost" id="btnRefreshWeather">刷新天气</button>
+            <span class="chip" id="ovActionChip" style="display:none">—</span>
+          </div>
+        </div>
+        <p class="hint">「重载宠物窗口」按当前配置重新加载桌宠画面（不会退出程序）。</p>
+      </div>
+    </div>
+
+
+    <!-- 形象与外观 -->
+    <div class="page" id="page-appearance">
+      <h2>形象与外观</h2>
+      <p class="sub">选择内置角色或换成自己的图片。改完会立即写回配置，并可一键重载生效。</p>
+      <div class="block">
+        <h3>角色</h3>
+        <div class="roles" id="roleGrid"></div>
+        <div class="row" style="margin-top:12px">
+          <label>新建角色</label>
+          <div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button class="btn" id="btnNewAi">AI 抠图新建</button>
+            <button class="btn ghost" id="btnNewManual">手动抠图新建</button>
+            <button class="btn ghost" id="btnPickImage">只选图…</button>
+          </div>
+        </div>
+        <p class="hint" id="pickHint">选图后自动进入对应抠图流程；「只选图…」不会自动抠图。</p>
+      </div>
+      <div class="block" id="matteBlock" style="display:none">
+        <h3>抠图</h3>
+        <div class="row">
+          <label>预览</label>
+          <div class="grow" style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
+            <div class="matte-stage"><img id="matteImg" alt="待处理图片" /></div>
+            <div style="display:flex;flex-direction:column;gap:8px;min-width:180px">
+              <button class="btn" id="btnAiMatte">AI 智能抠图</button>
+              <button class="btn ghost" id="btnManualMatte">手动抠图</button>
+              <button class="btn ghost" id="btnUseRaw">不抠，直接用</button>
+              <span class="hint" id="matteHint">选图后先试 AI；卡通/非人像建议手动</span>
+            </div>
+          </div>
+        </div>
+        <div class="row" id="manualRow" style="display:none">
+          <label>容差</label>
+          <div class="grow" style="display:flex;align-items:center;gap:12px">
+            <input type="range" id="tolRange" min="4" max="80" step="1" value="26" />
+            <span class="chip" id="tolVal">26</span>
+            <button class="btn ghost" id="btnApplyManual">应用</button>
+          </div>
+        </div>
+        <div class="errbox" id="matteErr" style="display:none">
+          <div class="etitle">✕ AI 抠图失败</div>
+          <div class="emsg" id="matteErrMsg">—</div>
+          <div class="efix" id="matteErrFix">—</div>
+          <div class="ebtns">
+            <button class="btn" id="btnErrManual">改用手动抠图</button>
+            <button class="btn ghost" id="btnErrApi">去配置百度 Key</button>
+            <button class="btn ghost" id="btnErrClose">知道了</button>
+          </div>
+        </div>
+        <div class="row">
+          <label>存为角色</label>
+          <div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="text" id="roleName" placeholder="角色名（默认：我的形象）" style="max-width:220px" />
+            <button class="btn" id="btnSaveRole">保存并切换</button>
+            <span class="chip" id="matteChip">未选图</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>大小</h3>
+        <div class="row">
+          <label>当前大小</label>
+          <div class="grow" style="display:flex;align-items:center;gap:12px">
+            <input type="range" id="scaleRange" min="0.6" max="2.5" step="0.05" />
+            <span class="chip" id="scaleVal">—</span>
+          </div>
+        </div>
+        <div class="row">
+          <label>默认大小</label>
+          <div class="grow" style="display:flex;gap:8px;align-items:center">
+            <button class="btn" id="btnSaveDefault">存为默认</button>
+            <span class="hint" id="defaultHint">下次启动使用这个大小</span>
+          </div>
+        </div>
+      </div>
+      <div class="block">
+        <h3>声音与气泡</h3>
+        <div class="row"><label>音效</label><div class="grow"><select id="soundSel"></select></div></div>
+        <div class="row"><label>音量</label><div class="grow" style="display:flex;align-items:center;gap:12px">
+          <input type="range" id="volRange" min="0" max="1" step="0.05" /><span class="chip" id="volVal">—</span>
+        </div></div>
+        <div class="row"><label>气泡</label><div class="grow">
+          <label class="hint"><input type="checkbox" id="bubbleChk" /> 允许自动弹气泡</label>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 便签待办 -->
+    <div class="page" id="page-notes">
+      <h2>便签与待办</h2>
+      <p class="sub">与桌宠共用同一份数据（pet-data/notes/notes.json），改动即时保存。</p>
+
+      <!-- 两个版块：便签 / 待办，点击切换 -->
+      <div class="segtabs">
+        <button class="seg on" data-seg="note">便签 <span class="seg-n" id="segNoteCount">0</span></button>
+        <button class="seg" data-seg="todo">待办 <span class="seg-n" id="segTodoCount">0</span></button>
+      </div>
+
+      <div class="block">
+        <h3 id="addTitle">新增便签</h3>
+        <div class="row">
+          <label>内容</label>
+          <div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input type="text" id="noteText" placeholder="写点什么…" style="flex:1;min-width:200px" />
+            <button class="btn ghost" id="dueBtn" style="display:none">选择时间</button>
+            <button class="btn ghost" id="dueClear" style="display:none;padding:7px 10px">清除</button>
+            <button class="btn" id="btnNoteAdd">添加</button>
+          </div>
+        </div>
+        <p class="hint" id="addHint">便签就是随手记，没有提醒时间。</p>
+      </div>
+      <div class="block">
+        <h3><span id="listTitle">便签</span> <span class="hint" id="noteCount"></span></h3>
+        <div id="noteList"></div>
+      </div>
+    </div>
+
+    <!-- 悬浮球 -->
+    <div class="page" id="page-ball">
+      <h2>悬浮球</h2>
+      <p class="sub">贴边悬浮球的形态与手势。改完即时生效。</p>
+
+      <div class="block">
+        <h3>外观</h3>
+        <div class="row"><label>球面封面</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="chip" id="ballFaceState">读取中…</span>
+          <button class="btn" id="btnBallFacePick">选择图片…</button>
+          <button class="btn ghost" id="btnBallFaceReset">恢复默认</button>
+        </div></div>
+        <div class="row"><label>封面图库</label><div class="grow">
+        <div class="face-grid" id="ballFaceGrid"></div>
+        <p class="hint" style="margin-top:8px">球面是圆形裁切，正方形图片效果最好；选「跟随宠物形象」则用当前角色图。</p>
+      </div></div>
+      </div></div>
+
+    <!-- 屏幕光辉 -->
+    <div class="page" id="page-glow">
+      <h2>屏幕光辉</h2>
+      <p class="sub">屏幕边缘光辉：半隐球静置 10 秒、水滴完全隐去之后才会亮；10s 一个周期（前 8s 常亮，最后 2s 明暗脉动）；鼠标靠近会把水滴原地唤回。</p>
+
+      <div class="glow-card">
+        <div class="pet-glow-preview" id="glowPreview">
+          <div class="pgp-edge" id="glowEdgeBar"></div>
+          <div class="pgp-tip">效果展示<br>右侧竖条 = 屏幕边缘<br>只显示光辉本身（无水滴）</div>
+        </div>
+        <div class="glow-cap">光辉配色（紧贴屏幕边是一条 1px 亮芯线，向内 5px 柔晕；中心=起点色，两端渐隐到终点色）</div>
+        <div class="pet-glow-swatches" id="glowSwatches"></div>
+        <div class="pet-glow-custom">
+          <span>起点色</span><input type="color" id="glowA" value="#1D4ED8" />
+          <span>终点色</span><input type="color" id="glowB" value="#6D28D9" />
+          <span class="chip" id="glowState">—</span>
+        </div>
+        <div class="glow-actions">
+          <button class="btn ghost" id="btnGlowReset">恢复默认</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>尺寸与亮度（进阶）</h3>
+        <div class="row"><label>宽度</label><div class="grow" style="display:flex;align-items:center;gap:12px">
+          <input type="range" id="glowDepth" min="2" max="40" step="1" /><span class="chip" id="glowDepthVal">—</span>
+        </div></div>
+        <div class="row"><label>长度</label><div class="grow" style="display:flex;align-items:center;gap:12px">
+          <input type="range" id="glowLen" min="60" max="600" step="10" /><span class="chip" id="glowLenVal">—</span>
+        </div></div>
+        <div class="row"><label>亮度</label><div class="grow" style="display:flex;align-items:center;gap:12px">
+          <input type="range" id="glowBright" min="1" max="3" step="0.1" /><span class="chip" id="glowBrightVal">—</span>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 对话设置 -->
+    <div class="page" id="page-chat">
+      <h2>对话设置</h2>
+      <p class="sub">桌宠对话用的模型与上下文策略；Key 在「接入 API」里配置。</p>
+      <div class="block">
+        <h3>模型</h3>
+        <div class="row"><label>模型</label><div class="grow"><input type="text" id="chatModel" placeholder="deepseek-flash" /></div></div>
+        <div class="row"><label>Base URL</label><div class="grow"><input type="text" id="chatBase" placeholder="https://api.deepseek.com" /></div></div>
+        <div class="row"><label>联网检索</label><div class="grow" style="display:flex;gap:10px;align-items:center">
+          <input type="number" id="chatSearch" min="0" max="6" style="max-width:90px" />
+          <span class="hint">每次对话最多检索几条（0 = 不检索）</span>
+        </div></div>
+        <div class="row"><label>上下文</label><div class="grow">
+          <label class="hint"><input type="checkbox" id="chatKeep" /> 保留对话上下文</label>
+        </div></div>
+        <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;align-items:center">
+          <button class="btn" id="btnChatSave">保存</button>
+          <span class="chip" id="chatChip">未读取</span>
+        </div></div>
+      </div>
+      <div class="block">
+        <h3>最近对话 <span class="hint" id="chatHistCount"></span></h3>
+        <div class="row"><label>操作</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn ghost" id="btnChatHistRefresh">刷新</button>
+          <button class="btn ghost" id="btnChatHistClear">清空历史</button>
+          <span class="chip" id="chatHistChip" style="display:none">—</span>
+        </div></div>
+        <div id="chatHistoryList"><p class="hint">还没有对话记录。</p></div>
+      </div>
+
+    </div>
+
+    <!-- 语录池 -->
+    <div class="page" id="page-quotes">
+      <h2>语录池</h2>
+      <p class="sub">气泡里的短句都从这个池子随机抽。池子每 5 天自动联网重建，这里可以手动增删。</p>
+      <div class="cards">
+        <div class="card"><div class="k">总条数</div><div class="v" id="qTotal">—<small>条</small></div></div>
+        <div class="card"><div class="k">构建时间</div><div class="v" style="font-size:14px" id="qBuilt">—</div></div>
+        <div class="card"><div class="k">下次刷新</div><div class="v" style="font-size:14px" id="qNext">—</div></div>
+      </div>
+      <div class="block" style="margin-bottom:14px"><h3>维护</h3>
+        <div class="row"><label>重建语料</label><div class="grow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn" id="btnQuotesRebuild">立即联网重建</button>
+          <span class="chip" id="qRebuildChip">空闲</span>
+          <span class="hint">调用模型重新生成整池（约 30–90 秒），重建后气泡立即用新句子</span>
+        </div></div>
+      </div>
+      <div class="block">
+        <h3>时段分布</h3>
+        <div class="kv" id="qSlots"></div>
+        <div class="row" style="margin-top:10px">
+          <label>查看 / 添加</label>
+          <div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="qSlot" style="max-width:140px"></select>
+            <input type="text" id="qSearch" placeholder="搜索内容…" style="flex:1;min-width:160px" />
+            <input type="text" id="qNew" placeholder="新增一句（5~8 字最好）" style="flex:1;min-width:160px" />
+            <button class="btn" id="btnQAdd">添加</button>
+          </div>
+        </div>
+      </div>
+      <div class="block">
+        <h3><span id="qListTitle">列表</span> <span class="hint" id="qCount"></span></h3>
+        <div id="qList"></div>
+      </div>
+    </div>
+
+    <!-- 余额曲线 -->
+    <div class="page" id="page-balance">
+      <h2>余额与用量</h2>
+      <p class="sub">来自本地记账（按天聚合），不触发任何请求。</p>
+      <div class="cards">
+        <div class="card"><div class="k">今日</div><div class="v" id="bToday">—<small>元</small></div></div>
+        <div class="card"><div class="k">近 7 天</div><div class="v" id="b7">—<small>元</small></div></div>
+        <div class="card"><div class="k">近 30 天</div><div class="v" id="b30">—<small>元</small></div></div>
+        <div class="card"><div class="k">账本天数</div><div class="v" id="bDays">—<small>天</small></div></div>
+      </div>
+      <div class="block">
+        <h3>近 30 天用量</h3>
+        <svg id="bChart" viewBox="0 0 720 180" preserveAspectRatio="none"
+             style="width:100%;height:180px;display:block"></svg>
+        <p class="hint" id="bHint">—</p>
+      </div>
+      <div class="block">
+        <h3>最近 7 天明细</h3>
+        <div id="bList"></div>
+      </div>
+    </div>
+
+    <!-- 天气查询 -->
+    <div class="page" id="page-weather">
+      <h2>天气查询</h2>
+      <p class="sub">和风天气实时查询：任意城市、逐小时、7 天、空气质量、生活指数与出行建议。不改桌宠城市设置。</p>
+
+      <div class="wx-bar">
+        <input type="text" id="wxCity" placeholder="搜索城市，如 石家庄 / 上海 / 广州" />
+        <button class="btn" id="btnWxQuery">查询</button>
+        <button class="btn ghost" id="btnWxLocate">定位</button>
+        <button class="btn ghost" id="btnWxSetPet">设为桌宠城市</button>
+        <span class="chip" id="wxChip">未查询</span>
+      </div>
+
+      <div class="wx-hero" id="wxHero">
+        <div class="wx-hero-top">
+          <div>
+            <div class="wx-temp" id="wxTemp">--<sup>°</sup></div>
+            <div class="wx-city" id="wxCityName">—</div>
+            <div class="wx-cond" id="wxText">查询后显示</div>
+          </div>
+          <div class="wx-hero-right">
+            <div class="wx-icon" id="wxIcon">🌤</div>
+            <div class="wx-feels" id="wxFeels">体感 --°</div>
+          </div>
+        </div>
+        <div class="wx-metrics" id="wxMetrics"></div>
+      </div>
+
+      <div id="wxWarnBox"></div>
+
+      <div class="block">
+        <h3>逐小时 <span class="hint">未来 24 小时</span></h3>
+        <div class="wx-hours" id="wxHours"><p class="hint">查询后显示。</p></div>
+      </div>
+
+      <div class="block">
+        <h3>未来 7 天</h3>
+        <div id="wxDays"><p class="hint">查询后显示。</p></div>
+      </div>
+
+      <div class="wx-two">
+        <div class="block" style="margin:0">
+          <h3>空气质量</h3>
+          <div id="wxAirBox"><p class="hint">查询后显示。</p></div>
+        </div>
+        <div class="block" style="margin:0">
+          <h3>出行建议</h3>
+          <div id="wxAdvice"><p class="hint">查询后显示。</p></div>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>生活指数</h3>
+        <div class="wx-idx" id="wxIdx"><p class="hint">查询后显示。</p></div>
+      </div>
+    </div>
+
+
+    <!-- API -->
+        <!-- 设置 -->
+    <div class="page" id="page-settings">
+      <h2>设置</h2>
+      <p class="sub">控制台就是屿伴的主界面。这里管启动方式、数据与版本信息，改完即时生效。</p>
+      <div class="set-tabs">
+        <button class="set-tab on" data-sub="general">通用</button>
+        <button class="set-tab" data-sub="chat">对话设置</button>
+        <button class="set-tab" data-sub="quotes">语录池</button>
+        <button class="set-tab" data-sub="api">接入 API</button>
+      </div>
+
+      <div class="block">
+        <h3>启动与窗口</h3>
+        <div class="row">
+          <label>开机自启</label>
+          <div class="grow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <label class="hint"><input type="checkbox" id="setAutoStart" /> 开机自动启动屿伴</label>
+            <span class="chip" id="setAutoStartChip" style="display:none">—</span>
+          </div>
+        </div>
+        <div class="row">
+          <label>关闭窗口</label>
+          <div class="grow"><span class="hint">点 × 只是收进系统托盘，宠物继续运行；从托盘菜单「退出屿伴」才真正退出。</span></div>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>宠物声音</h3>
+        <div class="row"><label>音效</label><div class="grow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <select id="wSound" style="max-width:160px">
+            <option value="duck">小黄鸭</option>
+            <option value="fx1">音效1</option>
+          </select>
+          <span class="hint">挂件自带的两套按键音</span>
+        </div></div>
+        <div class="row"><label>音量</label><div class="grow" style="display:flex;gap:12px;align-items:center">
+          <input type="range" id="wVolume" min="0" max="1" step="0.05" style="max-width:260px" />
+          <span class="chip" id="wVolumeVal">—</span>
+        </div></div>
+        <div class="row"><label>气泡</label><div class="grow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <label class="hint"><input type="checkbox" id="wBubble" /> 允许宠物冒出气泡</label>
+          <span class="chip" id="wCfgChip" style="display:none">—</span>
+        </div></div>
+      </div>
+
+
+      <div class="block">
+        <h3>数据</h3>
+        <div class="row">
+          <label>数据目录</label>
+          <div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="hint" id="setDataDir">—</span>
+            <button class="btn ghost" id="setOpenDir">打开目录</button>
+          </div>
+        </div>
+        <div class="row">
+          <label>导出配置</label>
+          <div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn ghost" id="setExport">导出为 JSON（保存到桌面）</button>
+            <span class="chip" id="setExportChip" style="display:none">—</span>
+          </div>
+        </div>
+        <div class="row">
+          <label>启动日志</label>
+          <div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn ghost" id="setOpenLog">打开日志文件</button>
+            <span class="hint">排错用，记录主进程启动过程</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>关于</h3>
+        <div class="row"><label>名称</label><div class="grow">屿伴 · 桌面宠物控制台</div></div>
+        <div class="row"><label>版本</label><div class="grow" id="setVersion">—</div></div>
+        <div class="row"><label>运行环境</label><div class="grow hint" id="setRuntime">—</div></div>
+        <div class="row"><label>安装形态</label><div class="grow" id="setPackaged">—</div></div>
+      </div>
+    </div>
+
+<div class="page" id="page-api">
+      <h2>接入 API</h2>
+      <p class="sub">两个 Key 都是本机保存。填完点「测试连接」确认，不用重启。</p>
+
+      <div class="block">
+        <h3>1. DeepSeek（余额 + 对话 + 热梗生成）</h3>
+        <ol class="steps">
+          <li>打开 <b>platform.deepseek.com</b> → 左侧「API keys」→ 创建，复制以 <code>sk-</code> 开头的 Key。</li>
+          <li>粘贴到下面，点「保存」。</li>
+          <li>点「测试连接」：成功会显示可用模型；失败多半是 Key 错或没余额。</li>
+        </ol>
+        <div class="row"><label>API Key</label><div class="grow">
+          <input type="password" id="llmKey" placeholder="sk-..." autocomplete="off" />
+        </div></div>
+        <div class="row"><label>模型</label><div class="grow" style="display:flex;gap:8px">
+          <input type="text" id="llmModel" placeholder="deepseek-chat" />
+        </div></div>
+        <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="btnLlmSave">保存</button>
+          <button class="btn ghost" id="btnLlmTest">测试连接</button>
+          <span class="chip" id="llmChip">未读取</span>
+        </div></div>
+      </div>
+
+      <div class="block">
+        <h3>2. 百度智能云（AI 抠图）</h3>
+        <ol class="steps">
+          <li>打开 <b>console.bce.baidu.com</b> → 应用管理 → 创建应用 → 勾选「图像增强 / 人体分析」。</li>
+          <li>把 API Key 与 Secret Key 填进来，选有效期后保存（与桌宠设置共用同一份）。</li>
+          <li>到期后 AI 抠图会提示重新填写，手动抠图不受影响。</li>
+        </ol>
+        <div class="row"><label>API Key</label><div class="grow">
+          <input type="text" id="bAk" placeholder="百度 API Key" autocomplete="off" />
+        </div></div>
+        <div class="row"><label>Secret Key</label><div class="grow">
+          <input type="password" id="bSk" placeholder="百度 Secret Key" autocomplete="off" />
+        </div></div>
+        <div class="row"><label>有效期</label><div class="grow" style="display:flex;gap:10px;align-items:center">
+          <select id="bTtl" style="max-width:120px">
+            <option value="1">1 天</option><option value="7">7 天</option><option value="30">30 天</option>
+          </select>
+          <span class="chip" id="bState">未读取</span>
+        </div></div>
+        <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn" id="btnBSave">保存</button>
+          <span class="hint" id="bExpiry">—</span>
+        </div></div>
+      </div>
+
+      <div class="block">
+        <h3>3. 天气（和风天气 API Key）</h3>
+        <ol class="steps">
+          <li>注册 <b>dev.qweather.com</b> → 控制台创建项目 → 拿到 API KEY。</li>
+          <li>粘贴保存；天气 Key 有过期策略，过期后气泡会提示重新填写。</li>
+        </ol>
+        <div class="row"><label>API Key</label><div class="grow">
+          <input type="password" id="wKey" placeholder="天气 API Key" autocomplete="off" />
+        </div></div>
+        <div class="row"><label>城市</label><div class="grow" style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="wCity" placeholder="留空 = 按 IP 自动定位" style="max-width:240px" />
+          <button class="btn ghost" id="btnWCitySave">保存城市</button>
+        </div></div>
+        <div class="row"><label>有效期</label><div class="grow" style="display:flex;gap:10px;align-items:center">
+          <select id="wTtl" style="max-width:120px">
+            <option value="1">1 天</option><option value="7">7 天</option><option value="30">30 天</option>
+          </select>
+          <span class="chip" id="wChip">未读取</span>
+        </div></div>
+        <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn" id="btnWSave">保存并续期</button>`r`n          <button class="btn ghost" id="btnWRenew">仅续期</button>
+          <button class="btn ghost" id="btnWQuery">立即查询天气</button>
+          <span class="hint" id="wExpiry">—</span>
+        </div></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="modal" id="failModal" style="display:none">
+  <div class="modal-card">
+    <div class="m-title">✕ AI 抠图失败</div>
+    <div class="m-msg" id="failMsg">—</div>
+    <div class="m-fix" id="failFix">—</div>
+    <div class="m-btns">
+      <button class="btn" id="failManual">改用手动抠图</button>
+      <button class="btn ghost" id="failApi">去配置百度 Key</button>
+      <button class="btn ghost" id="failClose">关闭</button>
+    </div>
+  </div>
+</div>
+<div class="due-modal" id="duePop" style="display:none">
+  <div class="due-card">
+    <div class="due-head">
+      <span class="due-title">设置提醒</span>
+      <span class="due-sub" id="dueCur">—</span>
+    </div>
+    <div class="due-wheel" id="dueCols"></div>
+    <div class="due-rep">
+      <span class="due-rep-label">重复</span>
+      <div class="due-rep-chips" id="dueReps"></div>
+    </div>
+    <div class="due-foot" id="dueFoot">本机共 0 条记录</div>
+    <div class="due-btns">
+      <button class="btn ghost" id="dueCancel">取消</button>
+      <button class="btn" id="dueOk">确定</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+
+<!-- 控制台 · 手动抠图编辑器 -->
+<div id="mmOverlay" class="mm-overlay">
+  <div class="mm-card">
+    <div class="mm-head">
+      <b>🖌️ 保留画笔</b>
+      <span class="mm-tip">在要保留的地方涂抹（白衣 / 帽子等），滚轮或 +/− 缩放，满意后点「预览去背」</span>
+      <button class="mm-x" id="mmClose">✕</button>
+    </div>
+    <div class="mm-stage"><canvas id="mmCanvas"></canvas></div>
+    <div class="mm-bar">
+      <button class="mm-zoom" id="mmZoomOut">−</button>
+      <span id="mmZoomLabel">100%</span>
+      <button class="mm-zoom" id="mmZoomIn">+</button>
+      <label class="mm-lab">笔刷</label>
+      <input id="mmBrush" type="range" min="4" max="60" value="16" />
+      <div class="mm-spacer"></div>
+      <button class="btn ghost" id="mmUndo">撤销</button>
+      <button class="btn ghost" id="mmClearAll">清除全部</button>
+      <button class="btn ghost" id="mmCancel">取消</button>
+      <button class="btn" id="mmPreviewBtn">预览去背 →</button>
+      <button class="btn" id="mmApplyBtn" style="display:none">应用</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var api = window.petAPI || {}
+  function $(id) { return document.getElementById(id) }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on')
+    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('on') }, 1800)
+  }
+  // ui-state-all 返回 { ok, data, keys, file } —— 取值要先下钻到 data
+  function uiMap(res) { return (res && res.data) || res || {} }
+  function setChip(el, text, kind) {
+    el.textContent = text
+    el.className = 'chip' + (kind ? ' ' + kind : '')
+  }
+
+  // —— 导航 ——
+  var navBtns = document.querySelectorAll('nav button')
+  for (var i = 0; i < navBtns.length; i++) {
+    navBtns[i].addEventListener('click', function () {
+      var name = this.getAttribute('data-page')
+      for (var k = 0; k < navBtns.length; k++) navBtns[k].classList.toggle('on', navBtns[k] === this)
+      var pages = document.querySelectorAll('.page')
+      for (var p = 0; p < pages.length; p++) pages[p].classList.toggle('on', pages[p].id === 'page-' + name)
+      // 切回某页时就地刷新一次（避免看到旧数据）
+      try {
+        if (name === 'overview') loadOverview()
+        else if (name === 'notes') loadNotes()
+        else if (name === 'ball') { loadBall(); loadPreviewAssets(); setTimeout(drawBallPreviews, 150) }
+        else if (name === 'glow') { loadGlow(); setTimeout(drawGlowPreview, 150) }
+        else if (name === 'chat') { loadChat(); loadChatHistory() }
+        else if (name === 'quotes') loadQuotes()
+        else if (name === 'balance') loadBalance()
+        else if (name === 'api') { loadBaidu(); loadWeather() }
+        else if (name === 'settings') loadSettings()
+        else if (name === 'weather') { if (!wxLast) wxQuery('') }
+      } catch (e) {}
+    })
+  }
+
+  // 开机自启
+  function loadAutoStart() {
+    try {
+      Promise.resolve(api.autostartGet && api.autostartGet()).then(function (r) {
+        if (r && r.ok) $('autoStartChk').checked = !!r.openAtLogin
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  $('autoStartChk').addEventListener('change', function () {
+    var on = this.checked
+    var chip = $('autoStartChip')
+    chip.style.display = ''
+    setChip(chip, on ? '开启中…' : '关闭中…')
+    try {
+      Promise.resolve(api.autostartSet && api.autostartSet(on)).then(function (r) {
+        if (r && r.ok) {
+          setChip(chip, r.openAtLogin ? '已开启' : '已关闭', 'ok')
+          toast(r.openAtLogin ? '已设为开机自启' : '已取消开机自启')
+        } else {
+          setChip(chip, '设置失败', 'bad')
+          toast('设置失败：' + ((r && r.error) || ''))
+        }
+      }).catch(function () { setChip(chip, '设置失败', 'bad') })
+    } catch (e) { setChip(chip, '设置失败', 'bad') }
+  })
+  // —— 概览 ——
+  // ===== 语录池 =====
+  var QDOC = null
+  var SLOT_NAMES = {
+    dawn: '凌晨', morning: '早上', forenoon: '上午', noon: '中午',
+    afternoon: '下午', evening: '傍晚晚上', night: '深夜',
+    meme: '趣味梗', festival: '节日', weather: '天气',
+  }
+  function slotZh(k) { return SLOT_NAMES[k] || k }
+  function loadQuotes() {
+    try {
+      Promise.resolve(api.quotesLoad && api.quotesLoad()).then(function (res) {
+        QDOC = (res && res.doc) || null
+        if (!QDOC) { return }
+        var slots = QDOC.slots || {}
+        var total = 0
+        var keys = Object.keys(slots)
+        keys.forEach(function (k) { if (Array.isArray(slots[k])) total += slots[k].length })
+        $('qTotal').innerHTML = total + '<small>条</small>'
+        $('qBuilt').textContent = QDOC.builtAt ? new Date(QDOC.builtAt).toLocaleString('zh-CN', { hour12: false }) : '—'
+        $('qNext').textContent = QDOC.nextRefreshAt ? new Date(QDOC.nextRefreshAt).toLocaleString('zh-CN', { hour12: false }) : '—'
+        var kv = $('qSlots'); kv.innerHTML = ''
+        keys.forEach(function (k) {
+          if (!Array.isArray(slots[k])) return
+          var c = document.createElement('span')
+          c.className = 'chip'
+          c.textContent = slotZh(k) + ' ' + slots[k].length
+          kv.appendChild(c)
+        })
+        var sel = $('qSlot'); sel.innerHTML = ''
+        keys.forEach(function (k) {
+          if (!Array.isArray(slots[k])) return
+          var o = document.createElement('option')
+          o.value = k; o.textContent = slotZh(k) + '（' + slots[k].length + '）'
+          sel.appendChild(o)
+        })
+        renderQuotes()
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  function renderQuotes() {
+    var box = $('qList'); box.innerHTML = ''
+    if (!QDOC) { box.innerHTML = '<p class="hint">没有读到语录池。</p>'; return }
+    var slots = QDOC.slots || {}
+    var k = $('qSlot').value
+    var arr = Array.isArray(slots[k]) ? slots[k] : []
+    var q = ($('qSearch').value || '').trim()
+    var list = q ? arr.filter(function (s) { return String(s).indexOf(q) >= 0 }) : arr
+    $('qListTitle').textContent = slotZh(k)
+    $('qCount').textContent = '共 ' + list.length + ' 条' + (q ? '（已搜索）' : '')
+    if (!list.length) { box.innerHTML = '<p class="hint">这个时段没有条目。</p>'; return }
+    var show = list.slice(0, 200)
+    show.forEach(function (text) {
+      var row = document.createElement('div')
+      row.className = 'row'
+      var t = document.createElement('div')
+      t.className = 'grow'; t.textContent = String(text)
+      t.style.fontSize = '13px'
+      var edit = document.createElement('button')
+      edit.className = 'btn ghost'
+      edit.textContent = '编辑'
+      edit.style.cssText = 'flex:0 0 auto;padding:4px 10px;font-size:12px'
+      edit.addEventListener('click', function () {
+        txt.innerHTML = ''
+        var inp = document.createElement('input')
+        inp.type = 'text'; inp.value = n.text || ''
+        inp.style.cssText = 'width:100%;max-width:420px'
+        var rep = document.createElement('select')
+        rep.style.cssText = 'margin-left:8px;max-width:120px'
+        ;[['once', '不重复'], ['daily', '每天'], ['workday', '工作日'], ['weekly', '每周'], ['monthly', '每月']].forEach(function (o) {
+          var op = document.createElement('option')
+          op.value = o[0]; op.textContent = o[1]
+          if ((n.repeat || 'once') === o[0]) op.selected = true
+          rep.appendChild(op)
+        })
+        var save = document.createElement('button')
+        save.className = 'btn'; save.textContent = '保存'
+        save.style.cssText = 'margin-left:8px;padding:5px 12px;font-size:12px'
+        var cancel = document.createElement('button')
+        cancel.className = 'btn ghost'; cancel.textContent = '取消'
+        cancel.style.cssText = 'margin-left:6px;padding:5px 12px;font-size:12px'
+        var row2 = document.createElement('div')
+        row2.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap'
+        row2.appendChild(inp); row2.appendChild(rep); row2.appendChild(save); row2.appendChild(cancel)
+        txt.appendChild(row2)
+        save.addEventListener('click', function () {
+          var v = (inp.value || '').trim()
+          if (!v) { toast('内容不能为空'); return }
+          n.text = v
+          n.repeat = rep.value
+          n.updatedAt = Date.now()
+          notesSave()
+          toast('已保存')
+          renderNotes()
+        })
+        cancel.addEventListener('click', renderNotes)
+        inp.focus()
+      })
+      var del = document.createElement('button')
+      del.className = 'btn ghost'; del.textContent = '删除'
+      del.style.cssText = 'flex:0 0 auto;padding:4px 10px;font-size:12px'
+      del.addEventListener('click', function () {
+        var i = slots[k].indexOf(text)
+        if (i >= 0) slots[k].splice(i, 1)
+        saveQuotes('已删除一句')
+      })
+      row.appendChild(t); row.appendChild(del)
+      box.appendChild(row)
+    })
+    if (list.length > 200) {
+      var more = document.createElement('p')
+      more.className = 'hint'; more.textContent = '只显示前 200 条，用搜索缩小范围。'
+      box.appendChild(more)
+    }
+  }
+  function saveQuotes(msg) {
+    try {
+      Promise.resolve(api.quotesSave && api.quotesSave(QDOC)).then(function () {
+        toast(msg || '已保存'); loadQuotes()
+      }).catch(function () { toast('保存失败') })
+    } catch (e) { toast('保存失败') }
+  }
+  $('qSlot').addEventListener('change', renderQuotes)
+  $('qSearch').addEventListener('input', renderQuotes)
+  $('btnQAdd').addEventListener('click', function () {
+    if (!QDOC) { toast('还没读到池子'); return }
+    var text = ($('qNew').value || '').trim()
+    if (!text) { toast('先写一句'); return }
+    var k = $('qSlot').value
+    QDOC.slots = QDOC.slots || {}
+    if (!Array.isArray(QDOC.slots[k])) QDOC.slots[k] = []
+    if (QDOC.slots[k].indexOf(text) >= 0) { toast('这句已经在池子里了'); return }
+    QDOC.slots[k].push(text)
+    $('qNew').value = ''
+    saveQuotes('已添加一句')
+  })
+
+  // ===== 余额曲线 =====
+  function loadBalance() {
+    try {
+      Promise.resolve(api.balanceState && api.balanceState()).then(function (s) {
+        var today = s && (typeof s.todayUsage === 'number' ? s.todayUsage : (s.today && s.today.amount) || 0)
+        $('bToday').innerHTML = Number(today || 0).toFixed(2) + '<small>元</small>'
+      }).catch(function () {})
+      Promise.resolve(api.balanceHistory && api.balanceHistory()).then(function (h) {
+        var days = (h && h.days) || []
+        $('bDays').innerHTML = days.length + '<small>天</small>'
+        function sumLast(n) {
+          var acc = 0
+          days.slice(-n).forEach(function (d) { acc += Number(d.amount) || 0 })
+          return acc
+        }
+        $('b7').innerHTML = sumLast(7).toFixed(2) + '<small>元</small>'
+        $('b30').innerHTML = sumLast(30).toFixed(2) + '<small>元</small>'
+        drawChart(days.slice(-30))
+        renderBalanceList(days.slice(-7).reverse())
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  function drawChart(days) {
+    var svg = $('bChart')
+    while (svg.firstChild) svg.removeChild(svg.firstChild)
+    var W = 720, H = 180, pad = 24
+    if (!days.length) { $('bHint').textContent = '还没有记账数据。'; return }
+    var max = 0
+    days.forEach(function (d) { max = Math.max(max, Number(d.amount) || 0) })
+    if (max <= 0) max = 0.01
+    $('bHint').textContent = '峰值 ' + max.toFixed(2) + ' 元 · 共 ' + days.length + ' 天'
+    var stepX = days.length > 1 ? (W - pad * 2) / (days.length - 1) : 0
+    var pts = days.map(function (d, i) {
+      var x = pad + stepX * i
+      var y = H - pad - (Number(d.amount) || 0) / max * (H - pad * 2)
+      return x.toFixed(1) + ',' + y.toFixed(1)
+    })
+    // 基线
+    var axis = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+    axis.setAttribute('x1', pad); axis.setAttribute('x2', W - pad)
+    axis.setAttribute('y1', H - pad); axis.setAttribute('y2', H - pad)
+    axis.setAttribute('stroke', '#e8eaf0'); axis.setAttribute('stroke-width', '1')
+    svg.appendChild(axis)
+    // 面积 + 折线
+    if (pts.length > 1) {
+      var area = document.createElementNS('http://www.w3.org/2000/svg', 'polygon')
+      area.setAttribute('points', pts.join(' ') + ' ' + (W - pad) + ',' + (H - pad) + ' ' + pad + ',' + (H - pad))
+      area.setAttribute('fill', 'rgba(77,107,254,.12)')
+      svg.appendChild(area)
+    }
+    var line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline')
+    line.setAttribute('points', pts.join(' '))
+    line.setAttribute('fill', 'none')
+    line.setAttribute('stroke', '#4d6bfe')
+    line.setAttribute('stroke-width', '2')
+    line.setAttribute('stroke-linejoin', 'round')
+    svg.appendChild(line)
+  }
+  function renderBalanceList(days) {
+    var box = $('bList'); box.innerHTML = ''
+    if (!days.length) { box.innerHTML = '<p class="hint">没有数据。</p>'; return }
+    days.forEach(function (d) {
+      var row = document.createElement('div')
+      row.className = 'row'
+      var t = document.createElement('div')
+      t.className = 'grow'; t.textContent = d.day
+      t.style.fontSize = '13px'
+      var v = document.createElement('span')
+      v.className = 'chip'; v.textContent = Number(d.amount || 0).toFixed(2) + ' 元'
+      row.appendChild(t); row.appendChild(v)
+      box.appendChild(row)
+    })
+  }
+
+  // 开机自启
+  function loadAutoStart() {
+    try {
+      Promise.resolve(api.autostartGet && api.autostartGet()).then(function (r) {
+        if (r && r.ok) $('autoStartChk').checked = !!r.openAtLogin
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  $('autoStartChk').addEventListener('change', function () {
+    var on = this.checked
+    var chip = $('autoStartChip')
+    chip.style.display = ''
+    setChip(chip, on ? '开启中…' : '关闭中…')
+    try {
+      Promise.resolve(api.autostartSet && api.autostartSet(on)).then(function (r) {
+        if (r && r.ok) {
+          setChip(chip, r.openAtLogin ? '已开启' : '已关闭', 'ok')
+          toast(r.openAtLogin ? '已设为开机自启' : '已取消开机自启')
+        } else {
+          setChip(chip, '设置失败', 'bad')
+          toast('设置失败：' + ((r && r.error) || ''))
+        }
+      }).catch(function () { setChip(chip, '设置失败', 'bad') })
+    } catch (e) { setChip(chip, '设置失败', 'bad') }
+  })
+  // —— 概览 ——
+  function loadOverview() {
+    // 宠物状态按「窗口是否可见」显示，而不是固定写「运行中」
+    try {
+      Promise.resolve(api.petVisible && api.petVisible()).then(function (r) {
+        var vis = !!(r && r.ok && r.visible)
+        setChip($('petChip'), vis ? '运行中' : '已关闭', vis ? 'ok' : 'warn')
+        setChip($('stPet'), vis ? '运行中' : '已关闭', vis ? 'ok' : 'warn')
+        setPetChip(vis)
+      }).catch(function () {
+        setChip($('petChip'), '运行中', 'ok')
+        setChip($('stPet'), '运行中', 'ok')
+      })
+    } catch (e) {
+      setChip($('petChip'), '运行中', 'ok')
+      setChip($('stPet'), '运行中', 'ok')
+    }
+    // 余额：今日 + 近 7 天
+    try {
+      Promise.resolve(api.balanceState && api.balanceState()).then(function (s) {
+        var today = s && (typeof s.todayUsage === 'number' ? s.todayUsage
+          : (s.today && (s.today.amount || s.today.today)) || 0)
+        $('ovBal').innerHTML = Number(today || 0).toFixed(2) + '<small>元</small>'
+      }).catch(function () {})
+    } catch (e) {}
+    try {
+      Promise.resolve(api.balanceHistory && api.balanceHistory()).then(function (h) {
+        var days = (h && h.days) || []
+        var acc = 0
+        days.slice(-7).forEach(function (d) { acc += Number(d.amount) || 0 })
+        $('ovBal7').innerHTML = acc.toFixed(2) + '<small>元</small>'
+      }).catch(function () {})
+    } catch (e) {}
+    // 语录池
+    try {
+      Promise.resolve(api.quotesLoad && api.quotesLoad()).then(function (q) {
+        var n = 0, at = '', next = ''
+        if (q) {
+          var doc = q.doc || q
+          var slots = doc.slots || doc.pool || doc.timeSlots || {}
+          if (Array.isArray(doc.items)) n = doc.items.length
+          Object.keys(slots || {}).forEach(function (k) { if (Array.isArray(slots[k])) n += slots[k].length })
+          at = doc.builtAt || doc.built_at || ''
+          next = doc.nextRefreshAt || doc.next_at || ''
+        }
+        $('ovQuotes').innerHTML = (n || 0) + '<small>条</small>'
+        var fmt = function (v, pre) {
+          if (!v) return '未知'
+          var t = (typeof v === 'number') ? new Date(v)
+            : (/^\d+$/.test(String(v)) ? new Date(Number(v)) : new Date(String(v)))
+          return isNaN(t.getTime()) ? String(v) : (pre + t.toLocaleString('zh-CN', { hour12: false }))
+        }
+        var txt = fmt(at, '构建于 ')
+        if (next) {
+          var t2 = (typeof next === 'number') ? new Date(next) : new Date(String(next))
+          if (!isNaN(t2.getTime())) {
+            var left = Math.max(0, Math.ceil((t2.getTime() - Date.now()) / 86400000))
+            txt += ' · 下次刷新 ' + t2.toLocaleDateString('zh-CN') + '（' + left + ' 天后）'
+          }
+        }
+        $('stQuotesAt').textContent = txt
+      }).catch(function () {})
+    } catch (e) {}
+    // 便签 / 待办 / 最近待办
+    try {
+      Promise.resolve(api.notesList && api.notesList()).then(function (list) {
+        var doc = (list && list.doc) || list || {}
+        var arr = Array.isArray(doc) ? doc : (doc.notes || doc.items || doc.list || [])
+        NOTES = arr.filter(function (x) { return x && x.id })
+        var notesN = NOTES.filter(function (x) { return x.kind !== 'todo' }).length
+        var todoArr = NOTES.filter(function (x) { return x.kind === 'todo' })
+        var openTodo = todoArr.filter(function (x) { return !x.done })
+        $('ovNotes').innerHTML = notesN + '<small>条</small>'
+        $('ovTodos').innerHTML = openTodo.length + '<small>条未完成</small>'
+        $('ovTodoHint').textContent = todoArr.length ? '共 ' + todoArr.length + ' 条，' + openTodo.length + ' 条未完成' : ''
+        var box = $('ovTodoList')
+        box.innerHTML = ''
+        if (!openTodo.length) { box.innerHTML = '<p class="hint">没有未完成的待办。</p>'; return }
+        openTodo.sort(function (a, b) { return (a.dueAt || 9e15) - (b.dueAt || 9e15) })
+        openTodo.slice(0, 4).forEach(function (n) {
+          var row = document.createElement('div')
+          row.className = 'row'
+          var t = document.createElement('div')
+          t.className = 'grow'
+          t.textContent = n.text || ''
+          t.style.fontSize = '13px'
+          var m = document.createElement('div')
+          m.className = 'hint'
+          m.textContent = n.dueAt
+            ? ('提醒 ' + new Date(n.dueAt).toLocaleString('zh-CN', { hour12: false }) +
+               (n.repeat && n.repeat !== 'once' ? ' · 重复' : ''))
+            : '无提醒时间'
+          t.appendChild(m)
+          var go = document.createElement('button')
+          go.className = 'btn ghost'
+          go.textContent = '去处理'
+          go.style.cssText = 'flex:0 0 auto;padding:4px 10px;font-size:12px'
+          go.addEventListener('click', function () {
+            var btns = document.querySelectorAll('nav button')
+            for (var i = 0; i < btns.length; i++) if (btns[i].getAttribute('data-page') === 'notes') btns[i].click()
+            setSeg('todo')
+          })
+          row.appendChild(t); row.appendChild(go)
+          box.appendChild(row)
+        })
+      }).catch(function () {})
+    } catch (e) {}
+    // 大小 / 当前角色
+    try {
+      Promise.resolve(api.sizeGetDefault && api.sizeGetDefault()).then(function (sc) {
+        var v = (sc && (sc.defaultScale || sc.scale)) || 0
+        if (v) { $('ovScale').innerHTML = v + '<small>×</small>'; $('scaleVal').textContent = v + '×'; $('scaleRange').value = v }
+      }).catch(function () {})
+    } catch (e) {}
+    try {
+      Promise.all([
+        Promise.resolve(api.uiStateAll && api.uiStateAll()),
+        Promise.resolve(api.rolesList && api.rolesList()),
+      ]).then(function (r) {
+        var m = uiMap(r[0] || {})
+        var rid = m['pet:role-id:v1'] || 'default'
+        var roles = (r[1] && (r[1].roles || r[1].list)) || []
+        var hit = roles.filter(function (x) { return String(x.id) === String(rid) })[0]
+        $('stPetRole').textContent = '形象：' + (hit ? (hit.name || hit.id) : (rid === 'default' ? '小鲸鱼' : rid))
+        // 屏幕光辉
+        var depth = Number(m['pet:glow-depth:v1'] || 7)
+        var len = Number(m['pet:glow-len:v1'] || 150)
+        var bright = Number(m['pet:glow-bright:v1'] || 1.8)
+        $('glowBright').value = bright
+        $('glowBrightVal').textContent = bright.toFixed(1) + '×'
+        setChip($('stGlow'), len + ' × ' + depth + ' px', 'ok')
+        var cfg = null
+        try { cfg = JSON.parse(m['pet:glow-cfg:v1'] || 'null') } catch (e) {}
+        $('stGlowColor').textContent = cfg && cfg.a ? ('起点 ' + cfg.a + ' → ' + (cfg.b || '') ) : '默认配色'
+        // 百度 AI 抠图
+        var ak = m['pet:baidu-ak:v1'] || ''
+        var savedAt = Number(m['pet:baidu-saved-at:v1'] || 0)
+        var ttl = Number(m['pet:baidu-ttl-days:v1'] || 7)
+        if (!ak) setChip($('stBaidu'), '未配置', 'warn')
+        else {
+          var left = ttl - Math.floor((Date.now() - savedAt) / 86400000)
+          if (left <= 0) setChip($('stBaidu'), '已过期', 'bad')
+          else setChip($('stBaidu'), '可用', 'ok')
+          $('stBaiduTtl').textContent = '有效期 ' + ttl + ' 天 · ' + (left > 0 ? '还剩 ' + left + ' 天' : '需重新填写')
+        }
+      }).catch(function () {})
+    } catch (e) {}
+    // 对话模型
+    try {
+      Promise.resolve(api.llmGetConfig && api.llmGetConfig()).then(function (cfg) {
+        if (cfg && cfg.hasKey) { setChip($('stLlm'), '已配置', 'ok'); setChip($('llmChip'), '已保存', 'ok') }
+        else { setChip($('stLlm'), '未配置', 'warn'); setChip($('llmChip'), '未配置', 'warn') }
+        if (cfg && cfg.model) { $('llmModel').value = cfg.model; $('stLlmModel').textContent = cfg.model }
+      }).catch(function () { setChip($('stLlm'), '读取失败', 'bad') })
+    } catch (e) {}
+    // 天气
+    try {
+      Promise.resolve(api.weatherGetConfig && api.weatherGetConfig()).then(function (w) {
+        w = w || {}
+        if (w.hasKey && !w.expired) { setChip($('stWeather'), '可用', 'ok'); setChip($('wChip'), '已保存', 'ok') }
+        else if (w.hasKey) { setChip($('stWeather'), '已过期', 'bad'); setChip($('wChip'), '已过期', 'bad') }
+        else { setChip($('stWeather'), '未配置', 'warn'); setChip($('wChip'), '未配置', 'warn') }
+        $('stWeatherCity').textContent = w.cityName ? ('定位：' + w.cityName) : '定位：自动'
+        if (typeof w.daysLeft === 'number') $('stWeatherCity').textContent += ' · 还剩 ' + w.daysLeft + ' 天'
+      }).catch(function () {})
+    } catch (e) {}
+    setChip($('petChip'), '运行中', 'ok')
+  }
+
+  // —— 角色 ——
+  function loadRoles() {
+    try {
+      Promise.resolve(api.rolesList && api.rolesList()).then(function (list) {
+        var grid = $('roleGrid'); grid.innerHTML = ''
+        var cur = ''
+        list = (list && (list.roles || list.list || list.ids)) || []
+        try {
+          Promise.resolve(api.uiStateAll && api.uiStateAll()).then(function (st) {
+            cur = uiMap(st)['pet:role-id:v1'] || ''
+            render(list || [], cur)
+          }).catch(function () { render(list || [], '') })
+        } catch (e) { render(list || [], '') }
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  function render(roles, cur) {
+    var grid = $('roleGrid'); grid.innerHTML = ''
+    roles.forEach(function (r) {
+      var d = document.createElement('div')
+      d.className = 'role' + (String(r.id) === String(cur) ? ' on' : '')
+      var img = document.createElement('img')
+      img.alt = r.name || r.id
+      // 缩略图：优先用列表里带的地址；否则按 id 向图库要 dataUrl
+      var known = r.thumb || r.url || ''
+      if (known) img.src = known
+      else {
+        try {
+          Promise.resolve(api.roleImage && api.roleImage(r.id)).then(function (res) {
+            var src = (res && res.dataUrl) || (typeof res === 'string' ? res : '')
+            if (src) img.src = src
+            else img.classList.add('noimg')
+          }).catch(function () { img.classList.add('noimg') })
+        } catch (e) { img.classList.add('noimg') }
+      }
+      img.addEventListener('error', function () { d.classList.add('noimg') })
+      var sp = document.createElement('span'); sp.textContent = r.name || r.id
+      d.appendChild(img); d.appendChild(sp)
+      d.addEventListener('click', function () {
+        // ① 立即切换（主进程转发给宠物窗口，宠物收到 role-apply 后马上换图）
+        try { if (api.applyRole) api.applyRole(String(r.id)) } catch (e) {}
+        // ② 同时写回配置，保证重启后仍是这个角色
+        try {
+          Promise.resolve(api.uiStateSet && api.uiStateSet('pet:role-id:v1', String(r.id))).then(function () {
+            var all = document.querySelectorAll('.role')
+            for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i] === d)
+            toast('已切换为「' + (r.name || r.id) + '」')
+          })
+        } catch (e) { toast('已切换（配置未写回）') }
+      })
+      if (String(r.id) !== 'default') {
+        var del = document.createElement('button')
+        del.className = 'role-del'
+        del.type = 'button'
+        del.textContent = '×'
+        del.title = '删除这个角色'
+        del.addEventListener('click', function (ev) {
+          ev.stopPropagation()
+          if (!confirm('删除角色「' + (r.name || r.id) + '」？图片文件会一起删掉。')) return
+          try {
+            Promise.resolve(api.roleDel && api.roleDel(String(r.id))).then(function (res) {
+              if (res && res.ok) { toast('已删除「' + (r.name || r.id) + '」'); loadRoles() }
+              else toast('删除失败：' + ((res && res.error) || '未知'))
+            }).catch(function () { toast('删除失败') })
+          } catch (e) { toast('删除失败') }
+        })
+        d.appendChild(del)
+      }
+      grid.appendChild(d)
+    })
+  }
+
+  // —— 外观交互 ——
+  function pickWith(mode) {
+    matte.mode = mode
+    try { $('btnAiMatte').style.display = ''; $('btnManualMatte').style.display = ''; $('btnUseRaw').style.display = '' } catch (e) {}
+    try { api.pickImage && api.pickImage(); toast('请在弹出的窗口里选择图片') } catch (e) { toast('打开选择器失败') }
+  }
+  $('btnNewAi').addEventListener('click', function () { pickWith('ai') })
+  $('btnNewManual').addEventListener('click', function () { pickWith('manual') })
+  $('btnPickImage').addEventListener('click', function () { pickWith('') })
+
+  // ===== 抠图：AI 智能（百度人像分割）/ 手动（本地容差）/ 直接使用 =====
+  var matte = { raw: '', out: '', mode: '' }
+  function setMattePreview(src, chipText, chipKind) {
+    $('matteImg').src = src
+    if (chipText) setChip($('matteChip'), chipText, chipKind)
+  }
+  // 图库有变化（宠物 ☰ 菜单那边换了形象 / 控制台这边保存了角色）→ 刷新网格与高亮
+  try {
+    api.on && api.on('roles-changed', function () { loadRoles(); try { loadOverview() } catch (e) {} })
+  } catch (e) {}
+  try {
+    api.on && api.on('image-picked', function (payload) {
+      // 主进程发的是对象 { ok, dataUrl, name }（以前我按字符串处理，导致预览空、保存报"图片数据无效"）
+      var url = typeof payload === 'string' ? payload
+        : (payload && (payload.dataUrl || payload.data || payload.url)) || ''
+      if (!url) return
+      matte.raw = url; matte.out = url
+      $('matteErr').style.display = 'none'
+      $('matteBlock').style.display = 'block'
+      $('manualRow').style.display = 'none'
+      setMattePreview(url, '已选图', 'warn')
+      if (payload && payload.name) $('roleName').value = String(payload.name).replace(/\.[^.]+$/, '')
+      $('matteHint').textContent = '已选图。先试「AI 智能抠图」；卡通/非人像建议「手动抠图」。'
+      try { $('matteBlock').scrollIntoView({ block: 'center' }) } catch (e) {}
+      // 用户 2026-12-05：选了哪种新建方式就只走那一种，不再显示其它选项
+      var bAi = $('btnAiMatte'), bMan = $('btnManualMatte'), bRaw = $('btnUseRaw')
+      if (matte.mode === 'ball') {
+        try {
+          Promise.resolve(addFace(url, (payload && payload.name) ? String(payload.name).replace(/\.[^.]+$/, '') : '')).then(function () {
+            toast('已存入封面图库并使用')
+            matteBlock.style.display = 'none'
+            matte.mode = ''
+            loadBall()
+  setTimeout(drawBallPreviews, 400)
+          }).catch(function () { toast('设置失败') })
+        } catch (e) { toast('设置失败') }
+        return
+      }
+      if (matte.mode === 'ai') {
+        bMan.style.display = 'none'; bRaw.style.display = 'none'; bAi.style.display = 'none'
+        $('matteHint').textContent = '正在用 AI 智能抠图…（卡通图识别不到人像时，请改用「手动抠图新建」）'
+        toast('开始 AI 抠图…')
+        bAi.click()
+      } else if (matte.mode === 'manual') {
+        bAi.style.display = 'none'; bRaw.style.display = 'none'; bMan.style.display = 'none'
+        $('matteHint').textContent = '手动抠图：拖动容差把背景变透明，满意后点「应用」'
+        toast('进入手动抠图')
+        bMan.click()
+      } else {
+        bAi.style.display = ''; bMan.style.display = ''; bRaw.style.display = ''
+        toast('已选图，可以开始抠图')
+      }
+    })
+    api.on && api.on('baidu-matting-result', function (r) {
+      if (r && r.ok && (r.dataUrl || r.image)) {
+        matte.out = r.dataUrl || r.image
+        setMattePreview(matte.out, 'AI 抠图完成', 'ok')
+        $('matteErr').style.display = 'none'
+        toast('AI 抠图完成')
+      } else {
+        showMatteError(r)
+      }
+    })
+  } catch (e) {}
+
+  // —— AI 抠图失败：分类给出原因 + 可点的处理办法 ——
+  function showMatteError(r) {
+    var raw = String((r && (r.error || r.message)) || '未知错误')
+    var low = raw.toLowerCase()
+    var why = '', fix = ''
+    if (/未检测|没有检测|no person|not detect|person/i.test(raw)) {
+      why = '这张图里没有检测到「人像」。百度 AI 抠图只分割真人照片，卡通 / Q 版形象识别不到。'
+      fix = '建议：① 点「改用手动抠图」（本地去背，卡通图更合适）；② 或者换一张真人照片再试。'
+    } else if (/token|401|403|api.?key|invalid|unauthor/i.test(low)) {
+      why = '百度 Key 无效或已过期（接口返回：' + raw + '）。'
+      fix = '建议：去「接入 API」页重新填写百度 API Key / Secret Key，并确认有效期未过期。'
+    } else if (/quota|limit|余额|超限|exceed/i.test(low)) {
+      why = '百度接口额度用尽或被限流。'
+      fix = '建议：到百度智能云控制台查看额度；临时可先用手动抠图。'
+    } else if (/network|timeout|econn|fetch|socket/i.test(low)) {
+      why = '网络请求失败（可能是断网、代理或防火墙）。'
+      fix = '建议：确认能访问 aip.baidubce.com 后重试；国内网络一般可直接访问。'
+    } else {
+      why = '接口返回失败：' + raw
+      fix = '建议：先重试一次；仍失败可改用手动抠图，或到百度控制台检查应用是否开通了「人体分析」。'
+    }
+    // 用户 2026-12-05：失败就直接弹提示框，不再保留抠图面板
+    $('failMsg').textContent = why
+    $('failFix').textContent = fix
+    $('failModal').style.display = 'flex'
+    $('matteBlock').style.display = 'none'
+    toast('AI 抠图失败')
+  }
+  $('failClose').addEventListener('click', function () { $('failModal').style.display = 'none' })
+  $('failApi').addEventListener('click', function () {
+    $('failModal').style.display = 'none'
+    var btns = document.querySelectorAll('nav button')
+    for (var i = 0; i < btns.length; i++) if (btns[i].getAttribute('data-page') === 'api') btns[i].click()
+  })
+  $('failManual').addEventListener('click', function () {
+    $('failModal').style.display = 'none'
+    // 图还在：直接回到面板走手动抠图
+    $('matteBlock').style.display = 'block'
+    $('btnAiMatte').style.display = 'none'
+    $('btnUseRaw').style.display = ''
+    $('btnManualMatte').style.display = ''
+    $('btnManualMatte').click()
+  })
+
+  $('btnAiMatte').addEventListener('click', function () {
+    if (!matte.raw) { toast('先选一张图'); return }
+    setChip($('matteChip'), 'AI 抠图中…')
+    try {
+      Promise.resolve(api.uiStateAll && api.uiStateAll()).then(function (st) {
+        var m = uiMap(st)
+        var ak = m['pet:baidu-ak:v1'] || ''
+        var sk = m['pet:baidu-sk:v1'] || ''
+        if (!ak || !sk) {
+          setChip($('matteChip'), '缺百度 Key', 'warn')
+          $('matteHint').textContent = 'AI 抠图需要百度智能云的 API Key/Secret Key，去「接入 API」页填一次即可（与桌宠设置共用同一份）。'
+          toast('缺百度 Key，可先用手动抠图')
+          return
+        }
+        // 百度有两条抠图通道：segment=智能抠图（图像增强与特效）、body-seg=人像分割（人体分析）。
+        // 控制台默认走 segment：卡通形象也能抠，且多数账号开通的是这个。
+        api.baiduMatting && api.baiduMatting(matte.raw, ak, sk, 'segment')
+      }).catch(function () { toast('读取 Key 失败') })
+    } catch (e) { toast('AI 抠图调用失败') }
+  })
+
+  $('btnManualMatte').addEventListener('click', function () {
+    if (!matte.raw) { toast('先选一张图'); return }
+      // 控制台自己的手动抠图（不动桌宠窗口）
+      openManualMatteEditor()
+      return
+    $('manualRow').style.display = 'flex'
+    $('matteHint').textContent = '手动抠图：拖动容差，把背景（从四边连通的浅色）变透明，再点应用。'
+    applyManual(Number($('tolRange').value))
+  })
+  $('tolRange').addEventListener('input', function () {
+    $('tolVal').textContent = this.value
+  })
+  $('btnApplyManual').addEventListener('click', function () {
+    applyManual(Number($('tolRange').value))
+    setChip($('matteChip'), '手动抠图完成', 'ok')
+    toast('已应用手动抠图')
+  })
+
+    // ===== 控制台手动抠图编辑器（独立于桌宠窗口，不调用桌宠的 SkinEditor）=====
+    var mm = { img: null, zoom: 1, brush: 16, drawing: false, mask: null, mctx: null,
+               undo: [], result: '', mode: 'paint' }
+    function mmEl(id) { return document.getElementById(id) }
+    function openManualMatteEditor() {
+      if (!matte.raw) { toast('先选一张图'); return }
+      var img = new Image()
+      img.onload = function () {
+        mm.img = img
+        mm.mask = document.createElement('canvas')
+        mm.mask.width = img.naturalWidth
+        mm.mask.height = img.naturalHeight
+        mm.mctx = mm.mask.getContext('2d')
+        mm.undo = []
+        mm.result = ''
+        mmEl('mmApplyBtn').style.display = 'none'
+        mmEl('mmPreviewBtn').style.display = ''
+        mmEl('mmOverlay').style.display = 'flex'
+        mmFit()
+        mmDraw()
+      }
+      img.onerror = function () { toast('图片加载失败') }
+      img.src = matte.raw
+    }
+    function mmFit() {
+      var maxW = Math.min(window.innerWidth * 0.86, 1120)
+      var maxH = window.innerHeight * 0.62
+      var s = Math.min(maxW / mm.img.naturalWidth, maxH / mm.img.naturalHeight, 1)
+      mm.zoom = s
+      mmResize()
+    }
+    function mmResize() {
+      var cv = mmEl('mmCanvas')
+      cv.width = Math.max(1, Math.round(mm.img.naturalWidth * mm.zoom))
+      cv.height = Math.max(1, Math.round(mm.img.naturalHeight * mm.zoom))
+      mmEl('mmZoomLabel').textContent = Math.round(mm.zoom * 100) + '%'
+      mmDraw()
+    }
+    function mmDraw() {
+      var cv = mmEl('mmCanvas'), ctx = cv.getContext('2d')
+      ctx.clearRect(0, 0, cv.width, cv.height)
+      ctx.drawImage(mm.img, 0, 0, cv.width, cv.height)
+      ctx.save()
+      ctx.globalAlpha = 0.45
+      ctx.drawImage(mm.mask, 0, 0, cv.width, cv.height)
+      ctx.restore()
+    }
+    function mmPos(e) {
+      var cv = mmEl('mmCanvas'), r = cv.getBoundingClientRect()
+      return {
+        x: (e.clientX - r.left) * (mm.img.naturalWidth / r.width),
+        y: (e.clientY - r.top) * (mm.img.naturalHeight / r.height),
+      }
+    }
+    function mmPaint(e) {
+      var p = mmPos(e)
+      var r = mm.brush / 2 * (mm.img.naturalWidth / mmEl('mmCanvas').getBoundingClientRect().width)
+      var g = mm.mctx
+      g.fillStyle = 'rgba(58,167,109,1)'
+      g.beginPath()
+      g.arc(p.x, p.y, Math.max(1, r), 0, Math.PI * 2)
+      g.fill()
+      mmDraw()
+    }
+    function mmSnapshot() {
+      try { mm.undo.push(mm.mask.toDataURL('image/png')); if (mm.undo.length > 20) mm.undo.shift() } catch (e) {}
+    }
+    function mmRestore(url) {
+      var im = new Image()
+      im.onload = function () {
+        var g = mm.mctx
+        g.clearRect(0, 0, mm.mask.width, mm.mask.height)
+        g.drawImage(im, 0, 0)
+        mmDraw()
+      }
+      im.src = url
+    }
+    function mmPreview() {
+      var w = mm.img.naturalWidth, h = mm.img.naturalHeight
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h
+      var ctx = cv.getContext('2d'); ctx.drawImage(mm.img, 0, 0)
+      var data = ctx.getImageData(0, 0, w, h)
+      var orig = new Uint8ClampedArray(data.data)
+      var maskData = mm.mctx.getImageData(0, 0, w, h).data
+      floodClear(data, 26)
+      for (var i = 0; i < maskData.length; i += 4) {
+        if (maskData[i + 3] > 8) {
+          data.data[i] = orig[i]; data.data[i + 1] = orig[i + 1]
+          data.data[i + 2] = orig[i + 2]; data.data[i + 3] = orig[i + 3]
+        }
+      }
+      ctx.putImageData(data, 0, 0)
+      mm.result = cv.toDataURL('image/png')
+      var cv2 = mmEl('mmCanvas'), c2 = cv2.getContext('2d')
+      c2.clearRect(0, 0, cv2.width, cv2.height)
+      c2.drawImage(cv, 0, 0, cv2.width, cv2.height)
+      mmEl('mmPreviewBtn').style.display = 'none'
+      mmEl('mmApplyBtn').style.display = ''
+      toast('预览已生成，满意就点「应用」')
+    }
+    function mmClose() { mmEl('mmOverlay').style.display = 'none' }
+    ;(function bindMM() {
+      var cv = mmEl('mmCanvas')
+      if (!cv) return
+      cv.addEventListener('pointerdown', function (e) {
+        if (!mm.img) return
+        e.preventDefault()
+        mmSnapshot()
+        mm.drawing = true
+        try { cv.setPointerCapture(e.pointerId) } catch (err) {}
+        mmPaint(e)
+      })
+      cv.addEventListener('pointermove', function (e) {
+        if (mm.drawing) mmPaint(e)
+      })
+      cv.addEventListener('pointerup', function () { mm.drawing = false })
+      cv.addEventListener('pointerleave', function () { mm.drawing = false })
+      mmEl('mmBrush').addEventListener('input', function () { mm.brush = Number(this.value) })
+      mmEl('mmZoomIn').addEventListener('click', function () { mm.zoom = Math.min(3, mm.zoom * 1.15); mmResize() })
+      mmEl('mmZoomOut').addEventListener('click', function () { mm.zoom = Math.max(0.1, mm.zoom / 1.15); mmResize() })
+      mmEl('mmUndo').addEventListener('click', function () {
+        var u = mm.undo.pop()
+        if (u) mmRestore(u)
+      })
+      mmEl('mmClearAll').addEventListener('click', function () {
+        mmSnapshot()
+        mm.mctx.clearRect(0, 0, mm.mask.width, mm.mask.height)
+        mmDraw()
+      })
+      mmEl('mmCancel').addEventListener('click', mmClose)
+      mmEl('mmClose').addEventListener('click', mmClose)
+      mmEl('mmPreviewBtn').addEventListener('click', mmPreview)
+      mmEl('mmApplyBtn').addEventListener('click', function () {
+        if (!mm.result) return
+        matte.out = mm.result
+        setMattePreview(matte.out, '手动抠图完成', 'ok')
+        setChip($('matteChip'), '手动抠图完成', 'ok')
+        mmClose()
+        toast('已应用手动抠图')
+      })
+    })()
+
+  function applyManual(tol) {
+    var img = new Image()
+    img.onload = function () {
+      var cv = document.createElement('canvas')
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight
+      var ctx = cv.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      var data = ctx.getImageData(0, 0, cv.width, cv.height)
+      floodClear(data, tol)
+      ctx.putImageData(data, 0, 0)
+      matte.out = cv.toDataURL('image/png')
+      setMattePreview(matte.out, '手动抠图预览', 'ok')
+    }
+    img.src = matte.raw
+  }
+  function floodClear(data, tol) {
+    var w = data.width, h = data.height, px = data.data
+    var seen = new Uint8Array(w * h)
+    var stack = []
+    function seed(x, y) { stack.push(x, y) }
+    for (var x = 0; x < w; x++) { seed(x, 0); seed(x, h - 1) }
+    for (var y = 0; y < h; y++) { seed(0, y); seed(w - 1, y) }
+    function isBg(i) {
+      var r = px[i], g = px[i + 1], b = px[i + 2], a = px[i + 3]
+      if (a < 8) return true
+      return r >= 236 && g >= 236 && b >= 236 && Math.max(r, g, b) - Math.min(r, g, b) <= tol
+    }
+    while (stack.length) {
+      var yy = stack.pop(), xx = stack.pop()
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue
+      var idx = yy * w + xx
+      if (seen[idx]) continue
+      seen[idx] = 1
+      var p = idx * 4
+      if (!isBg(p)) continue
+      px[p + 3] = 0
+      stack.push(xx + 1, yy); stack.push(xx - 1, yy); stack.push(xx, yy + 1); stack.push(xx, yy - 1)
+    }
+  }
+  $('btnUseRaw').addEventListener('click', function () {
+    if (!matte.raw) { toast('先选一张图'); return }
+    matte.out = matte.raw
+    setMattePreview(matte.raw, '不抠图', 'warn')
+  })
+  $('btnSaveRole').addEventListener('click', function () {
+    if (!matte.out) { toast('先选图/抠图'); return }
+    var name = ($('roleName').value || '').trim() || '我的形象'
+    setChip($('matteChip'), '保存中…')
+    try {
+      Promise.resolve(api.roleAdd && api.roleAdd({ name: name, dataUrl: matte.out })).then(function (r) {
+        if (r && r.ok && r.id) {
+          setChip($('matteChip'), '已保存', 'ok')
+          try { api.applyRole && api.applyRole(String(r.id)) } catch (e) {}
+          try { api.uiStateSet && api.uiStateSet('pet:role-id:v1', String(r.id)) } catch (e) {}
+          toast('已保存为「' + name + '」并切换')
+          // 用户 2026-12-05：保存并切换之后，抠图面板直接收起
+          $('matteBlock').style.display = 'none'
+          matte.raw = ''; matte.out = ''; matte.mode = ''
+          loadRoles()
+        } else {
+          setChip($('matteChip'), '保存失败', 'bad')
+          toast('保存失败：' + ((r && r.error) || '未知'))
+        }
+      }).catch(function () { toast('保存失败') })
+    } catch (e) { toast('保存失败') }
+  })
+  // 拖动即实时应用（防抖 120ms），松手时再存默认（见下面的 change）
+  var scaleLiveTimer = 0
+  $('scaleRange').addEventListener('input', function () {
+    var v = Number(this.value)
+    $('scaleVal').textContent = v.toFixed(2) + '×'
+    clearTimeout(scaleLiveTimer)
+    scaleLiveTimer = setTimeout(function () {
+      try { api.applyScale && api.applyScale(v) } catch (e) {}
+    }, 120)
+  })
+  $('scaleRange').addEventListener('input', function () {
+    $('scaleVal').textContent = Number(this.value).toFixed(2) + '×'
+  })
+  $('scaleRange').addEventListener('change', function () {
+    var v = Number(this.value)
+    // 松手只做实时应用；存默认只有「存为默认」按钮才做
+    try { api.applyScale && api.applyScale(v) } catch (e) {}
+    if ($('scaleVal')) $('scaleVal').textContent = v.toFixed(2) + '×'
+    if ($('ovScale')) $('ovScale').innerHTML = v.toFixed(2) + '<small>×</small>'
+  })
+  $('btnSaveDefault').addEventListener('click', function () {
+    var v = Number($('scaleRange').value)
+    try {
+      Promise.resolve(api.sizeSetDefault && api.sizeSetDefault(v)).then(function () {
+        toast('默认大小已存为 ' + v.toFixed(2) + '×')
+        $('ovScale').innerHTML = v.toFixed(2) + '<small>×</small>'
+      })
+    } catch (e) { toast('保存失败') }
+  })
+  $('volRange').addEventListener('input', function () {
+    $('volVal').textContent = Math.round(Number(this.value) * 100) + '%'
+  })
+  var SOUNDS = [['duck', '小黄鸭'], ['none', '无音效']]
+  SOUNDS.forEach(function (s) { var o = document.createElement('option'); o.value = s[0]; o.textContent = s[1]; $('soundSel').appendChild(o) })
+
+  // —— API ——
+  $('btnLlmSave').addEventListener('click', function () {
+    var key = $('llmKey').value.trim(), model = $('llmModel').value.trim()
+    var patch = {}
+    if (key) patch.apiKey = key
+    if (model) patch.model = model
+    try {
+      Promise.resolve(api.llmSetConfig && api.llmSetConfig(patch)).then(function (r) {
+        setChip($('llmChip'), '已保存', 'ok'); setChip($('stLlm'), '已配置', 'ok')
+        $('llmKey').value = ''
+        toast('DeepSeek 配置已保存')
+      }).catch(function () { toast('保存失败') })
+    } catch (e) { toast('保存失败') }
+  })
+  $('btnLlmTest').addEventListener('click', function () {
+    setChip($('llmChip'), '测试中…')
+    try {
+      Promise.resolve(api.llmPing && api.llmPing()).then(function (r) {
+        if (r && (r.ok || r.models || r.model)) setChip($('llmChip'), '连接成功', 'ok')
+        else setChip($('llmChip'), '连接失败', 'bad')
+      }).catch(function () { setChip($('llmChip'), '连接失败', 'bad') })
+    } catch (e) { setChip($('llmChip'), '连接失败', 'bad') }
+  })
+  // —— 百度（AI 抠图）Key：与桌宠设置共用同一份，有效期同源 ——
+  function loadBaidu() {
+    try {
+      Promise.resolve(api.uiStateAll && api.uiStateAll()).then(function (res) {
+        var m = uiMap(res)
+        var ak = m['pet:baidu-ak:v1'] || '', sk = m['pet:baidu-sk:v1'] || ''
+        var savedAt = Number(m['pet:baidu-saved-at:v1'] || 0)
+        var ttl = Number(m['pet:baidu-ttl-days:v1'] || 7)
+        if ($('bTtl').querySelector('option[value="' + ttl + '"]')) $('bTtl').value = String(ttl)
+        if (ak) $('bAk').value = ak
+        if (!ak || !sk) { setChip($('bState'), '未配置', 'warn'); $('bExpiry').textContent = '—'; return }
+        var days = Math.floor((Date.now() - savedAt) / 86400000)
+        var left = ttl - days
+        if (left <= 0) setChip($('bState'), '已过期', 'bad')
+        else setChip($('bState'), '有效', 'ok')
+        $('bExpiry').textContent = savedAt
+          ? ('保存于 ' + new Date(savedAt).toLocaleString('zh-CN', { hour12: false }) + ' · 有效期 ' + ttl + ' 天 · ' + (left > 0 ? '还剩 ' + left + ' 天' : '需重新填写'))
+          : ('有效期 ' + ttl + ' 天')
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  $('btnBSave').addEventListener('click', function () {
+    var ak = $('bAk').value.trim(), sk = $('bSk').value.trim()
+    if (!ak || !sk) { toast('API Key 和 Secret Key 都要填'); return }
+    var ttl = String($('bTtl').value || '7')
+    try {
+      Promise.all([
+        api.uiStateSet('pet:baidu-ak:v1', ak),
+        api.uiStateSet('pet:baidu-sk:v1', sk),
+        api.uiStateSet('pet:baidu-saved-at:v1', String(Date.now())),
+        api.uiStateSet('pet:baidu-ttl-days:v1', ttl),
+      ]).then(function () {
+        toast('百度 Key 已保存（有效期 ' + ttl + ' 天）')
+        setChip($('bState'), '有效', 'ok')
+        loadBaidu()
+      }).catch(function () { toast('保存失败') })
+    } catch (e) { toast('保存失败') }
+  })
+
+  // 和风天气：主进程认的字段是 key（不是 apiKey），有效期字段 keyTtlDays，续期靠 renew
+  function loadWeather() {
+    try {
+      Promise.resolve(api.weatherGetConfig && api.weatherGetConfig()).then(function (w) {
+        w = w || {}
+        if (w.ttlDays) $('wTtl').value = String(w.ttlDays)
+        if (w.city) $('wCity').value = String(w.city)
+        if (!w.hasKey) { setChip($('wChip'), '未配置', 'warn'); $('wExpiry').textContent = '—'; return }
+        if (w.expired) setChip($('wChip'), '已过期', 'bad')
+        else setChip($('wChip'), '有效', 'ok')
+        var left = (typeof w.daysLeft === 'number') ? w.daysLeft : (typeof w.hoursLeft === 'number' ? Math.ceil(w.hoursLeft / 24) : null)
+        $('wExpiry').textContent = '有效期 ' + (w.ttlDays || 7) + ' 天' + (left !== null ? ' · 还剩 ' + left + ' 天' : '') + (w.cityName ? ' · ' + w.cityName : '')
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  $('btnWSave').addEventListener('click', function () {
+    var key = $('wKey').value.trim()
+    if (!key) { toast('先填天气 API Key'); return }
+    var ttl = Number($('wTtl').value || 7)
+    setChip($('wChip'), '保存中…')
+    try {
+      Promise.resolve(api.weatherSetConfig && api.weatherSetConfig({ key: key, keyTtlDays: ttl, renew: true })).then(function (r) {
+        if (r && r.ok === false) { setChip($('wChip'), '保存失败', 'bad'); toast('保存失败：' + (r.error || '')); return }
+        setChip($('wChip'), '已保存', 'ok'); setChip($('stWeather'), '已配置', 'ok')
+        $('wKey').value = ''
+        toast('天气 Key 已保存（有效期 ' + ttl + ' 天）')
+        loadWeather()
+        // 保存后立刻查一次，确认真的能用
+        $('btnWQuery').click()
+      }).catch(function () { toast('保存失败') })
+    } catch (e) { toast('保存失败') }
+  })
+  // 仅续期：Key 不重填也能把有效期从现在重新计时（主进程靠 renew=true 认这个动作）
+  $('btnWRenew').addEventListener('click', function () {
+    var ttl = Number($('wTtl').value || 7)
+    setChip($('wChip'), '续期中…')
+    try {
+      Promise.resolve(api.weatherSetConfig && api.weatherSetConfig({ renew: true, keyTtlDays: ttl })).then(function (r) {
+        if (r && r.ok === false) { setChip($('wChip'), '续期失败', 'bad'); toast('续期失败：' + (r.error || '')); return }
+        toast('已续期 ' + ttl + ' 天')
+        loadWeather()
+        $('btnWQuery').click()
+      }).catch(function () { toast('续期失败') })
+    } catch (e) { toast('续期失败') }
+  })
+
+  $('btnWCitySave').addEventListener('click', function () {
+    var city = ($('wCity').value || '').trim()
+    try {
+      Promise.resolve(api.weatherSetConfig && api.weatherSetConfig({ city: city })).then(function (r) {
+        if (r && r.ok === false) { toast('保存失败：' + (r.error || '')); return }
+        toast(city ? ('城市已设为 ' + city) : '已改回自动定位')
+        loadWeather(); $('btnWQuery').click()
+      }).catch(function () { toast('保存失败') })
+    } catch (e) { toast('保存失败') }
+  })
+  $('btnWQuery').addEventListener('click', function () {
+    setChip($('wChip'), '查询中…')
+    try {
+      Promise.resolve(api.weatherQuery && api.weatherQuery()).then(function (r) {
+        var ok = r && (r.ok !== false)
+        if (ok) {
+          setChip($('wChip'), '天气正常', 'ok')
+          var txt = (r && (r.text || r.summary || (r.now && r.now.text))) || ''
+          toast('天气查询成功' + (txt ? '：' + txt : ''))
+        } else {
+          setChip($('wChip'), '查询失败', 'bad')
+          toast('天气查询失败：' + ((r && r.error) || '未知'))
+        }
+      }).catch(function () { setChip($('wChip'), '查询失败', 'bad'); toast('天气查询失败') })
+    } catch (e) { toast('天气查询失败') }
+  })
+
+  // —— 概览快捷 ——
+  $('btnRestoreBall').addEventListener('click', function () {
+    try { api.restoreFromEdgeBall && api.restoreFromEdgeBall(); toast('已尝试放出宠物') } catch (e) { toast('当前不是球形态') }
+  })
+  $('btnGoNotes').addEventListener('click', function () {
+    var btns = document.querySelectorAll('nav button')
+    for (var i = 0; i < btns.length; i++) if (btns[i].getAttribute('data-page') === 'notes') btns[i].click()
+  })
+  $('btnRefreshBal').addEventListener('click', function () {
+    var chip = $('ovActionChip'); chip.style.display = ''; setChip(chip, '刷新余额中…')
+    try {
+      Promise.resolve(api.balanceGet && api.balanceGet({ manual: true })).then(function (r) {
+        if (r && r.ok !== false) { setChip(chip, '余额已刷新', 'ok'); loadOverview() }
+        else setChip(chip, '刷新失败：' + ((r && r.error) || '未知'), 'bad')
+      }).catch(function () { setChip(chip, '刷新失败', 'bad') })
+    } catch (e) { setChip(chip, '刷新失败', 'bad') }
+  })
+  $('btnRefreshWeather').addEventListener('click', function () {
+    var chip = $('ovActionChip'); chip.style.display = ''; setChip(chip, '查询天气中…')
+    try {
+      Promise.resolve(api.weatherQuery && api.weatherQuery()).then(function (r) {
+        if (r && r.ok !== false) {
+          setChip(chip, '天气：' + ((r && (r.text || r.summary)) || '正常'), 'ok')
+          loadOverview()
+        } else setChip(chip, '天气查询失败：' + ((r && r.error) || '未知'), 'bad')
+      }).catch(function () { setChip(chip, '天气查询失败', 'bad') })
+    } catch (e) { setChip(chip, '天气查询失败', 'bad') }
+  })
+  $('btnReloadPet').addEventListener('click', function () {
+    try { api.reloadPet && api.reloadPet(); toast('宠物窗口已重载') } catch (e) { toast('重载失败') }
+  })
+
+  // ===== 便签待办 =====
+  var NOTES = []
+  var noteSeg = 'note'   // note=渚跨 / todo=寰呭姙
+  // ===== 提醒时间（参照桌宠「设置提醒」卡片：日期/时/分 + 重复 + 完成） =====
+  var dueAtValue = null       // 已确认的时间戳（null = 未设置）
+  var dueRepeat = 'once'      // 重复规则
+  var wpCols = []             // 滚轮列
+  var wpDayOffset = 0         // 选中的日期偏移（相对今天，天）
+  var WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  var REPEATS = [
+    { id: 'once', name: '仅一次' },
+    { id: 'daily', name: '每天' },
+    { id: 'workday', name: '工作日' },
+    { id: 'weekly', name: '每周' },
+    { id: 'monthly', name: '每月' },
+  ]
+  function pad2(n) { return (n < 10 ? '0' : '') + n }
+  function fmtDue(ts) {
+    if (!ts) return ''
+    var d = new Date(ts)
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+      ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes())
+  }
+  function dayLabel(offset) {
+    var d = new Date()
+    d.setDate(d.getDate() + offset)
+    var pre = offset === 0 ? '今天' : offset === 1 ? '明天' : offset === 2 ? '后天'
+      : (d.getMonth() + 1) + '月' + d.getDate() + '日'
+    return pre + ' ' + WEEK[d.getDay()]
+  }
+  function refreshDueBtn() {
+    var b = $('dueBtn')
+    b.textContent = dueAtValue ? fmtDue(dueAtValue) : '选择时间'
+    b.classList.toggle('on', !!dueAtValue)
+    $('dueClear').style.display = dueAtValue ? '' : 'none'
+  }
+  var ITEM_H = 44
+  function buildLoopCol(key, len, initIdx, labelFn, looping) {
+    var col = document.createElement('div')
+    col.className = 'wp-col'
+    var copies = looping ? 3 : 1
+    for (var c = 0; c < copies; c++) {
+      for (var i = 0; i < len; i++) {
+        var it = document.createElement('div')
+        it.className = 'wp-item'
+        it.textContent = labelFn(i)
+        it.setAttribute('data-i', String(i))
+        ;(function (v) {
+          it.addEventListener('click', function () { scrollColTo(col, v) })
+        })(i)
+        col.appendChild(it)
+      }
+    }
+    var st = { key: key, len: len, el: col, idx: initIdx, raf: 0, settle: 0, jumping: false, onEls: [], looping: looping }
+    wpCols.push(st)
+    $('dueCols').appendChild(col)
+    var start = (looping ? len : 0) + initIdx
+    requestAnimationFrame(function () {
+      col.scrollTop = start * ITEM_H
+      paintCol(st)
+    })
+    col.addEventListener('scroll', function () {
+      if (st.jumping || st.raf) return
+      st.raf = requestAnimationFrame(function () {
+        st.raf = 0
+        var raw = Math.round(st.el.scrollTop / ITEM_H)
+        var idx = st.looping ? (((raw % st.len) + st.len) % st.len) : Math.max(0, Math.min(st.len - 1, raw))
+        if (idx !== st.idx) { st.idx = idx; paintCol(st) }
+        if (st.key === 'd') wpDayOffset = idx
+        if (st.looping) rebalance(st)
+        if (typeof syncDueSub === 'function') syncDueSub()
+        // 停手 90ms 后吸附到最近一格（居中吸附；不用 CSS scroll-snap，避免卡顿）
+        if (!st.snapping) {
+          clearTimeout(st.settle)
+          st.settle = setTimeout(function () { snapToCenter(st) }, 90)
+        }
+      })
+    }, { passive: true })
+    return st
+  }
+  // 居中吸附：把 scrollTop 平滑对到 ITEM_H 的整数倍（正好让选中项落在中央高亮带）
+  function snapToCenter(st) {
+    var target = Math.round(st.el.scrollTop / ITEM_H) * ITEM_H
+    if (Math.abs(st.el.scrollTop - target) < 1) return
+    st.snapping = true
+    st.el.scrollTo({ top: target, behavior: 'smooth' })
+    clearTimeout(st.snapEnd)
+    st.snapEnd = setTimeout(function () { st.snapping = false }, 220)
+  }
+  function rebalance(st) {
+    var span = ITEM_H * st.len
+    var total = span * 3
+    // 只在中间一段里活动：一旦滑出就用等价位移回绕（位移正好一个周期，画面完全一致）
+    if (st.el.scrollTop < span) {
+      st.jumping = true; st.el.scrollTop += span
+      st.jumping = false
+    } else if (st.el.scrollTop > span * 2) {
+      st.jumping = true; st.el.scrollTop -= span
+      st.jumping = false
+    }
+  }
+  function scrollColTo(col, v) {
+    var st = null
+    for (var i = 0; i < wpCols.length; i++) if (wpCols[i].el === col) st = wpCols[i]
+    if (!st) return
+    if (st.looping) {
+      var raw = Math.round(col.scrollTop / ITEM_H)
+      var base = Math.floor(raw / st.len) * st.len
+      col.scrollTo({ top: (base + v) * ITEM_H, behavior: 'smooth' })
+    } else {
+      col.scrollTo({ top: v * ITEM_H, behavior: 'smooth' })
+    }
+  }
+  function paintCol(st) {
+    for (var k = 0; k < st.onEls.length; k++) st.onEls[k].classList.remove('on')
+    st.onEls = []
+    var items = st.el.children
+    var copies = st.looping ? 3 : 1
+    for (var c = 0; c < copies; c++) {
+      var el = items[c * st.len + st.idx]
+      if (el) { el.classList.add('on'); st.onEls.push(el) }
+    }
+  }
+  function syncDueSub() {
+    var v = readWheel()
+    var d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() + v.d)
+    var pre = v.d === 0 ? '今天' : v.d === 1 ? '明天' : v.d === 2 ? '后天'
+      : (d.getMonth() + 1) + '月' + d.getDate() + '日'
+    $('dueCur').textContent = pre + ' ' + pad2(v.h) + ':' + pad2(v.n)
+  }
+
+  function readWheel() {
+    var out = { d: 0, h: 0, n: 0 }
+    wpCols.forEach(function (st) { out[st.key] = st.idx })
+    return out
+  }
+  function buildWheels(baseTs) {
+    $('dueCols').innerHTML = ''
+    wpCols = []
+    var base = baseTs ? new Date(baseTs) : new Date()
+    var today = new Date()
+    var off = Math.max(0, Math.floor((new Date(base.getFullYear(), base.getMonth(), base.getDate()) -
+      new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000))
+    wpDayOffset = off
+    buildLoopCol('d', 60, off, dayLabel, false)
+    buildLoopCol('h', 24, base.getHours(), function (i) { return pad2(i) + '时' }, true)
+    buildLoopCol('n', 60, base.getMinutes(), function (i) { return pad2(i) + '分' }, true)
+    requestAnimationFrame(function () { if (typeof syncDueSub === 'function') syncDueSub() })
+  }
+  function renderReps() {
+    var box = $('dueReps')
+    box.innerHTML = ''
+    REPEATS.forEach(function (r) {
+      var b = document.createElement('button')
+      b.className = 'due-chip' + (r.id === dueRepeat ? ' on' : '')
+      b.textContent = r.name
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation()
+        dueRepeat = r.id
+        renderReps()
+      })
+      box.appendChild(b)
+    })
+  }
+  function updateDueFoot() {
+    var n = NOTES.filter(function (x) { return x.kind === 'todo' }).length
+    $('dueFoot').textContent = '本机共 ' + n + ' 条记录'
+  }
+  function openDuePop() {
+    var btn = $('dueBtn')
+    var pop = $('duePop')
+    pop.style.display = 'flex'
+    renderReps()
+    updateDueFoot()
+    buildWheels(dueAtValue || Date.now())   // 新增待办：默认就是现在这一刻（不再是 now+10min）
+  }
+  function closeDuePop() { $('duePop').style.display = 'none' }
+  $('dueBtn').addEventListener('click', function (e) {
+    e.stopPropagation()
+    if ($('duePop').style.display === 'flex') closeDuePop()
+    else openDuePop()
+  })
+  $('dueCancel').addEventListener('click', closeDuePop)
+  $('dueOk').addEventListener('click', function () {
+    var v = readWheel()
+    var d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() + v.d)
+    d.setHours(v.h, v.n, 0, 0)
+    dueAtValue = d.getTime()
+    refreshDueBtn()
+    closeDuePop()
+    toast('提醒：' + fmtDue(dueAtValue) + ' · ' + (REPEATS.filter(function (r) { return r.id === dueRepeat })[0] || { name: '仅一次' }).name)
+  })
+  $('dueClear').addEventListener('click', function () {
+    dueAtValue = null
+    dueRepeat = 'once'
+    refreshDueBtn()
+    toast('已清除提醒时间')
+  })
+  document.addEventListener('click', function (e) {
+    var pop = $('duePop')
+    if (pop.style.display !== 'flex') return
+    // 用 closest 判定：重复按钮点击后会重建节点，旧节点已不在 DOM 树里 → contains 会误判成"点外面"
+    if (e.target && e.target.closest && e.target.closest('.due-card')) return
+    if (pop.contains(e.target) || e.target === $('dueBtn')) return
+    closeDuePop()
+  })
+
+  // ===== 天气查询（参照 weather-vue：玻璃卡片 + 天气主题渐变 + 大温度） =====
+  var wxLast = null
+  var WX_ICON = {
+    100: '☀', 101: '⛅', 102: '⛅', 103: '⛅', 104: '☁', 150: '🌙', 151: '☁', 152: '☁', 153: '☁',
+    300: '🌦', 301: '🌦', 302: '⛈', 303: '⛈', 304: '⛈', 305: '🌧', 306: '🌧', 307: '🌧', 308: '🌧', 309: '🌧',
+    310: '🌧', 311: '🌧', 312: '🌧', 313: '🌨', 314: '🌨', 315: '🌨', 316: '🌨', 317: '🌨', 318: '🌨', 399: '🌧',
+    400: '🌨', 401: '🌨', 402: '❄', 403: '❄', 404: '🌨', 405: '🌨', 406: '🌨', 407: '🌨', 408: '❄', 409: '❄', 410: '❄',
+    499: '❄', 500: '🌫', 501: '🌫', 502: '😷', 503: '🌪', 504: '🌪', 507: '🌪', 508: '🌪', 509: '🌫', 510: '🌫',
+    511: '😷', 512: '😷', 513: '😷', 514: '🌫', 515: '🌫', 900: '🔥', 901: '❄', 999: '🌤',
+  }
+  function wxIcon(code) {
+    var c = Number(code)
+    if (WX_ICON[c]) return WX_ICON[c]
+    if (c >= 300 && c < 400) return '🌧'
+    if (c >= 400 && c < 500) return '❄'
+    if (c >= 500 && c < 600) return '🌫'
+    return '🌤'
+  }
+  function wxTheme(code, text) {
+    var c = Number(code)
+    var t = String(text || '')
+    if (c >= 300 && c < 500) return c >= 400 ? 'snow' : 'rain'
+    if (c >= 500 && c < 600) return 'haze'
+    if (/雾|霾|沙|尘/.test(t)) return 'haze'
+    if (c === 100 || c === 150) return 'sunny'
+    if (c >= 101 && c <= 104) return 'cloudy'
+    return 'sunny'
+  }
+  function wxTimeHHMM(t) {
+    if (!t) return '--:--'
+    var m = String(t).match(/T(\d{2}):(\d{2})/)
+    return m ? m[1] + ':' + m[2] : String(t)
+  }
+  function wxWeekday(dateStr) {
+    if (!dateStr) return ''
+    var d = new Date(dateStr + 'T00:00:00')
+    if (isNaN(d.getTime())) return ''
+    var names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+    var today = new Date()
+    var same = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate()
+    return same ? '今天' : names[d.getDay()]
+  }
+  function wxRender(res) {
+    wxLast = res
+    if (!res || !res.ok) {
+      setChip($('wxChip'), '查询失败', 'bad')
+      var msg = (res && res.error) || '未知错误'
+      $('wxAdvice').innerHTML = '<p class="hint">' + msg + '</p>'
+      return
+    }
+    setChip($('wxChip'), '查询成功', 'ok')
+    var n = res.now || {}
+    var theme = wxTheme(n.code, n.text)
+    var hero = $('wxHero')
+    hero.className = 'wx-hero wx-' + theme
+    $('wxTemp').innerHTML = (n.temp != null ? Math.round(n.temp) : '--') + '<sup>°</sup>'
+    $('wxCityName').textContent = res.city || ''
+    $('wxText').textContent = (n.text || '—') + (n.feels != null ? ' · 体感 ' + Math.round(n.feels) + '°' : '')
+    $('wxIcon').textContent = wxIcon(n.code)
+    $('wxFeels').textContent = (n.windDir && n.windScale) ? (n.windDir + ' ' + n.windScale + '级') : ''
+
+    var DIR = { N: '北风', S: '南风', E: '东风', W: '西风', NE: '东北风', NW: '西北风', SE: '东南风', SW: '西南风' }
+    var dirZh = DIR[String(n.windDir || '').toUpperCase()] || (n.windDir || '--')
+    var metrics = [
+      ['体感温度', (n.feels != null ? Math.round(n.feels) + '°' : '--')],
+      ['相对湿度', (n.humidity != null ? n.humidity + '%' : '--')],
+      ['风向风力', dirZh + (n.windScale ? ' ' + n.windScale + '级' : '')],
+      ['降水量', (n.precip != null ? n.precip + ' mm' : '--')],
+      ['能见度', (n.visibility != null ? (n.visibility > 100 ? (n.visibility / 1000).toFixed(1) : n.visibility) + ' km' : '--')],
+      ['观测时间', (n.obsTime ? wxTimeHHMM(n.obsTime) : (function () { var d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) })())],
+    ]
+    var mg = $('wxMetrics')
+    mg.innerHTML = ''
+    metrics.forEach(function (m) {
+      var d = document.createElement('div')
+      d.className = 'wx-metric'
+      var l = document.createElement('div'); l.className = 'wx-m-label'; l.textContent = m[0]
+      var v = document.createElement('div'); v.className = 'wx-m-value'; v.textContent = m[1]
+      d.appendChild(l); d.appendChild(v)
+      mg.appendChild(d)
+    })
+
+    // 预警横幅
+    var wbox = $('wxWarnBox')
+    wbox.innerHTML = ''
+    ;(res.warnings || []).forEach(function (w) {
+      var b = document.createElement('div')
+      b.className = 'wx-warn'
+      b.innerHTML = '<b>⚠ ' + (w.title || w.type || '天气预警') + '</b>' + (w.text ? '<span>' + String(w.text).slice(0, 160) + '…</span>' : '')
+      wbox.appendChild(b)
+    })
+
+    // 逐小时
+    var hb = $('wxHours')
+    hb.innerHTML = ''
+    var hours = (res.hourly || []).slice(0, 24)
+    if (!hours.length) hb.innerHTML = '<p class="hint">没有逐小时数据。</p>'
+    hours.forEach(function (h) {
+      var d = document.createElement('div')
+      d.className = 'wx-hour'
+      d.innerHTML = '<div class="wx-h-time">' + wxTimeHHMM(h.time) + '</div>' +
+        '<div class="wx-h-icon">' + wxIcon(h.icon) + '</div>' +
+        '<div class="wx-h-temp">' + (h.temp != null ? h.temp + '°' : '--') + '</div>' +
+        '<div class="wx-h-pop">' + (h.pop ? h.pop + '%' : '') + '</div>'
+      hb.appendChild(d)
+    })
+
+    // 7 天（带温度条）
+    var days = res.days || []
+    var dbox = $('wxDays')
+    dbox.innerHTML = ''
+    if (!days.length) dbox.innerHTML = '<p class="hint">没有多日数据。</p>'
+    var lo = Math.min.apply(null, days.map(function (d) { return d.tempMin != null ? d.tempMin : 99 }))
+    var hi = Math.max.apply(null, days.map(function (d) { return d.tempMax != null ? d.tempMax : -99 }))
+    var span = Math.max(1, hi - lo)
+    days.forEach(function (d) {
+      var row = document.createElement('div')
+      row.className = 'wx-day'
+      var left = ((d.tempMin != null ? d.tempMin : lo) - lo) / span * 100
+      var width = ((d.tempMax != null ? d.tempMax : hi) - (d.tempMin != null ? d.tempMin : lo)) / span * 100
+      row.innerHTML =
+        '<div class="wx-d-date"><b>' + wxWeekday(d.date) + '</b><small>' + (d.date || '').slice(5) + '</small></div>' +
+        '<div class="wx-d-icon">' + wxIcon(d.iconDay) + '</div>' +
+        '<div class="wx-d-text">' + (d.textDay || '') + (d.textNight && d.textNight !== d.textDay ? '转' + d.textNight : '') + '</div>' +
+        '<div class="wx-d-bar"><span style="left:' + left + '%;width:' + Math.max(4, width) + '%"></span></div>' +
+        '<div class="wx-d-range">' + (d.tempMin != null ? d.tempMin : '?') + '° / ' + (d.tempMax != null ? d.tempMax : '?') + '°</div>'
+      dbox.appendChild(row)
+    })
+
+    // 空气
+    var a = res.air || {}
+    var ab = $('wxAirBox')
+    if (a.category) {
+      var pols = [
+        ['PM2.5', a.pm25, 'μg/m³'], ['PM10', a.pm10, 'μg/m³'], ['O₃', a.o3, 'μg/m³'],
+        ['NO₂', a.no2, 'μg/m³'], ['SO₂', a.so2, 'μg/m³'], ['CO', a.co, 'mg/m³'],
+      ]
+      var h = '<div class="wx-air-top"><b class="wx-aqi-cat">' + a.category + '</b>' +
+        '<span class="wx-aqi-num">AQI ' + (a.aqi || '--') + '</span>' +
+        (a.primary ? '<span class="wx-aqi-pri">首要污染物 ' + a.primary + '</span>' : '') + '</div>'
+      h += '<div class="wx-pol-grid">'
+      pols.forEach(function (p2) {
+        h += '<div class="wx-pol"><span>' + p2[0] + '</span><b>' + (p2[1] != null ? p2[1] : '--') +
+          ' <small>' + p2[2] + '</small></b></div>'
+      })
+      h += '</div>'
+      if (a.advice) h += '<div class="wx-air-adv">' + a.advice + '</div>'
+      ab.innerHTML = h
+    } else ab.innerHTML = '<p class="hint">暂无空气质量数据。</p>'
+
+    // 出行建议
+    var adv = $('wxAdvice')
+    adv.innerHTML = ''
+    ;(res.advice || []).forEach(function (x) {
+      var row = document.createElement('div')
+      row.className = 'wx-adv'
+      row.innerHTML = '<span class="wx-adv-icon">' + (x.icon || '•') + '</span><div><b>' + (x.title || '') + '</b><small>' + (x.text || '') + '</small></div>'
+      adv.appendChild(row)
+    })
+
+    // 生活指数
+    var ib = $('wxIdx')
+    ib.innerHTML = ''
+    // 只留最实用的几类：穿衣 / 紫外线 / 运动 / 感冒 / 晾晒（和风 type: 3 / 5 / 1 / 9 / 13）
+    var NAME_IDX = { '穿衣指数': 1, '紫外线指数': 1, '运动指数': 1, '感冒指数': 1, '晾晒指数': 1, '舒适度指数': 1 }
+    var idxs = (res.indices || []).filter(function (x) {
+      var nm = String(x.name || '').replace(/指数$/, '指数')
+      return NAME_IDX[nm] || NAME_IDX[nm + '指数']
+    }).slice(0, 5)
+    if (!idxs.length) ib.innerHTML = '<p class="hint">该地区暂未提供生活指数。</p>'
+    idxs.forEach(function (x) {
+      var d = document.createElement('div')
+      d.className = 'wx-idx-card'
+      d.innerHTML = '<div class="wx-idx-name">' + (x.name || '') + '</div>' +
+        '<div class="wx-idx-cat">' + (x.category || '') + '</div>' +
+        '<div class="wx-idx-text">' + (x.text || '') + '</div>'
+      ib.appendChild(d)
+    })
+  }
+  function wxQuery(city) {
+    setChip($('wxChip'), '查询中…')
+    try {
+      Promise.resolve(api.weatherQueryCity && api.weatherQueryCity(city || '')).then(wxRender).catch(function (e) {
+        setChip($('wxChip'), '查询失败', 'bad')
+        $('wxAdvice').innerHTML = '<p class="hint">' + String(e) + '</p>'
+      })
+    } catch (e) { setChip($('wxChip'), '查询失败', 'bad') }
+  }
+  $('btnWxQuery').addEventListener('click', function () { wxQuery(($('wxCity').value || '').trim()) })
+  $('btnWxLocate').addEventListener('click', function () { $('wxCity').value = ''; wxQuery('') })
+  $('btnWxSetPet').addEventListener('click', function () {
+    if (!wxLast || !wxLast.ok || !wxLast.city) { toast('先查一次天气'); return }
+    var city = wxLast.city
+    try {
+      Promise.resolve(api.weatherSetConfig && api.weatherSetConfig({ city: city })).then(function () {
+        $('wCity').value = city
+        toast('桌宠城市已设为 ' + city)
+      })
+    } catch (e) { toast('设置失败') }
+  })
+  // ===== 效果展示（用真实素材 + 真实配置渲染，不是示意图）=====
+  var pvAssets = { ballFace: null, petImage: null, ready: false }
+  function loadPreviewAssets() {
+    try {
+      Promise.resolve(api.petPreviewAssets && api.petPreviewAssets()).then(function (r) {
+        if (r && r.ok) {
+          pvAssets.ballFace = r.ballFace || r.petImage || null
+          pvAssets.petImage = r.petImage || null
+        }
+        pvAssets.ready = true
+        drawBallPreviews()
+      }).catch(function () { pvAssets.ready = true; drawBallPreviews() })
+    } catch (e) { pvAssets.ready = true; drawBallPreviews() }
+  }
+  function pvImage(src2) {
+    if (!src2) return null
+    if (!pvAssets['_img_' + src2.length]) {
+      var im = new Image()
+      im.src = src2
+      pvAssets['_img_' + src2.length] = im
+    }
+    return pvAssets['_img_' + src2.length]
+  }
+  function pvSetup(canvas, ratioH) {
+    var dpr = window.devicePixelRatio || 1
+    var cssW = canvas.clientWidth || 580
+    var cssH = Math.round(cssW * ratioH)
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr)
+      canvas.height = Math.round(cssH * dpr)
+    }
+    var ctx = canvas.getContext('2d')
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    var W = canvas.width / dpr
+    var H = canvas.height / dpr
+    var bg = ctx.createLinearGradient(0, 0, W, H)
+    bg.addColorStop(0, '#0b1220'); bg.addColorStop(1, '#101a2e')
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, W, H)
+    return { ctx: ctx, W: W, H: H }
+  }
+  function drawBallCard(canvas, mode) {
+    if (!canvas) return
+    var p = pvSetup(canvas, 300 / 580)
+    var ctx = p.ctx, W = p.W, H = p.H
+    var scale = W / 580
+    var edgeX = W - 22 * scale
+    var midY = H / 2
+    var r = Math.min(H * 0.46, 132 * scale)
+    var div = 6
+
+    // 屏幕边缘线
+    ctx.strokeStyle = 'rgba(148,163,184,.35)'
+    ctx.lineWidth = 1
+    ctx.beginPath(); ctx.moveTo(edgeX, 8); ctx.lineTo(edgeX, H - 8); ctx.stroke()
+
+    var img = pvImage(pvAssets.ballFace)
+    var cy = midY
+    var vis = r * 2 / div
+    var cx = edgeX - r
+    ctx.save()
+    if (mode === 'half') {
+      // 半隐：球心在边线上，只保留最左侧 1/N 可见（真实露出比例）
+      ctx.beginPath(); ctx.rect(cx - r, 0, vis, H); ctx.clip()
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip()
+    if (img && img.complete && img.naturalWidth) {
+      // 圆形裁切：按短边填满
+      var size = Math.min(img.naturalWidth, img.naturalHeight)
+      var sx = (img.naturalWidth - size) / 2
+      var sy = (img.naturalHeight - size) / 2
+      ctx.drawImage(img, sx, sy, size, size, cx - r, cy - r, r * 2, r * 2)
+    } else {
+      var g = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.2, cx, cy, r)
+      g.addColorStop(0, 'rgba(255,255,255,0.95)')
+      g.addColorStop(1, 'rgba(190,215,255,0.5)')
+      ctx.fillStyle = g
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill()
+    }
+    ctx.restore()
+
+    // 完整状态：描一圈；半隐状态：只给露出的左缘一条很淡的高光（真实球是贴着屏幕边的，不该看到整圈）
+    if (mode === 'full') {
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'
+      ctx.lineWidth = 1.5
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke()
+    } else {
+      var edgeGrad = ctx.createLinearGradient(cx - r, 0, cx - r + vis, 0)
+      edgeGrad.addColorStop(0, 'rgba(255,255,255,.55)')
+      edgeGrad.addColorStop(1, 'rgba(255,255,255,0)')
+      ctx.strokeStyle = edgeGrad
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.moveTo(cx - r, cy - r * 0.92)
+      ctx.lineTo(cx - r, cy + r * 0.92)
+      ctx.stroke()
+    }
+
+    ctx.fillStyle = 'rgba(148,163,184,.9)'
+    ctx.font = (11.5 * scale + 0.5) + 'px system-ui, "Microsoft YaHei", sans-serif'
+    if (mode === 'half') {
+      var vis = r * 2 / div
+      ctx.fillText('可见 ≈ ' + Math.round(vis) + 'px（露 1/' + div + '）', 12 * scale, H - 14 * scale)
+    } else {
+      ctx.fillText('完整直径 ≈ ' + Math.round(r * 2) + 'px', 12 * scale, H - 14 * scale)
+    }
+    ctx.fillText('屏幕边缘 →', edgeX - 78 * scale, 20 * scale)
+  }
+  function drawBallPreviews() {
+    drawBallCard($('ballPreviewFull'), 'full')
+  }
+
+  function hex2rgb(h) {
+    var s = String(h || '#000').replace('#', '')
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2]
+    var n = parseInt(s, 16)
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
+  }
+  function rgba(hex, a) { var c2 = hex2rgb(hex); return 'rgba(' + c2.r + ',' + c2.g + ',' + c2.b + ',' + a + ')' }
+
+  function drawGlowPreview() {
+  }
+  ;['glowDepth', 'glowLen', 'glowBright', 'glowA', 'glowB'].forEach(function (id) {
+    var el = $(id)
+    if (el) el.addEventListener('input', drawGlowPreview)
+  })
+  ;document.querySelectorAll('[data-scheme]').forEach(function (b2) {
+    b2.addEventListener('click', function () { setTimeout(drawGlowPreview, 60) })
+  })
+  window.addEventListener('resize', function () { drawBallPreviews(); drawGlowPreview() })
+  loadPreviewAssets()
+  // 首屏如果是光辉页，直接开呼吸动画；切页时也按需启停（避免空转）
+  setTimeout(function () { drawBallPreviews(); drawGlowPreview() }, 500)
+
+  // ===== 设置页子标签：通用留在本页，其余三项跳到对应页面 =====
+  var SUB_LOADERS = {
+    chat: function () { try { loadChat(); loadChatHistory() } catch (e) {} },
+    quotes: function () { try { loadQuotes() } catch (e) {} },
+    api: function () { try { loadBaidu(); loadWeather() } catch (e) {} },
+    general: function () { try { loadSettings() } catch (e) {} },
+  }
+  function showPageRaw(name) {
+    var pages = document.querySelectorAll('.page')
+    for (var p = 0; p < pages.length; p++) pages[p].classList.toggle('on', pages[p].id === 'page-' + name)
+    var nb = document.querySelectorAll('nav button')
+    for (var k = 0; k < nb.length; k++) nb[k].classList.toggle('on', nb[k].getAttribute('data-page') === 'settings')
+    try { document.querySelector('section').scrollTop = 0 } catch (e) {}
+  }
+  // 把 chat / quotes / api 三个页面挂到设置页里，成为「子面板」，
+  // 子标签只切面板，不切整页 —— 这样上栏永远在，随时能切回去。
+  var SUB_PAGE = { chat: 'page-chat', quotes: 'page-quotes', api: 'page-api' }
+  function mountSubPanes() {
+    var settings = document.getElementById('page-settings')
+    if (!settings) return
+    var host = settings.querySelector('#setPanes')
+    if (!host) {
+      host = document.createElement('div')
+      host.id = 'setPanes'
+      settings.appendChild(host)
+    }
+    Object.keys(SUB_PAGE).forEach(function (key) {
+      var el = document.getElementById(SUB_PAGE[key])
+      if (!el) return
+      if (el.parentElement !== host) {
+        el.classList.remove('page', 'on')
+        el.classList.add('set-pane')
+        el.setAttribute('data-pane', key)
+        host.appendChild(el)
+      }
+    })
+    // 把「通用」内容包成一个 pane（子标签之后、host 之前的所有兄弟节点）
+    if (!settings.querySelector('[data-pane="general"]')) {
+      var wrap = document.createElement('div')
+      wrap.className = 'set-pane on'
+      wrap.setAttribute('data-pane', 'general')
+      var tabs = settings.querySelector('.set-tabs')
+      var node = tabs ? tabs.nextSibling : settings.firstChild
+      while (node) {
+        var next = node.nextSibling
+        if (node !== host) wrap.appendChild(node)
+        node = next
+      }
+      settings.appendChild(wrap)
+    }
+  }
+  function setSubTab(name) {
+    mountSubPanes()
+    var tabs = document.querySelectorAll('.set-tab')
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-sub') === name)
+    var panes = document.querySelectorAll('#page-settings .set-pane')
+    for (var j = 0; j < panes.length; j++) panes[j].classList.toggle('on', panes[j].getAttribute('data-pane') === name)
+    if (SUB_LOADERS[name]) SUB_LOADERS[name]()
+    try { document.querySelector('section').scrollTop = 0 } catch (e) {}
+  }
+  mountSubPanes()
+  ;(function bindSubTabs() {
+    var tabs = document.querySelectorAll('.set-tab')
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].addEventListener('click', function () { setSubTab(this.getAttribute('data-sub')) })
+    }
+  })()
+
+  // ===== 宠物开关 =====
+  function setPetChip(vis) {
+    var state = $('psState')
+    var dot = $('psDot')
+    var onBtn = $('btnPetShow')
+    var offBtn = $('btnPetHide')
+    if (state) state.textContent = vis ? '运行中' : '已关闭'
+    if (dot) dot.classList.toggle('off', !vis)
+    if (onBtn) onBtn.classList.toggle('is-active', !!vis)
+    if (offBtn) offBtn.classList.toggle('is-active', !vis)
+  }
+  function bindPetButtons() {
+    var show = $('btnPetShow')
+    var hide = $('btnPetHide')
+    if (show) show.addEventListener('click', function () {
+      try {
+        Promise.resolve(api.petShow && api.petShow()).then(function () { setPetChip(true); toast('宠物已开启') })
+          .catch(function () { toast('操作失败') })
+      } catch (e) { toast('操作失败') }
+    })
+    if (hide) hide.addEventListener('click', function () {
+      try {
+        Promise.resolve(api.petHide && api.petHide()).then(function () { setPetChip(false); toast('宠物已关闭（可从托盘或此按钮恢复）') })
+          .catch(function () { toast('操作失败') })
+      } catch (e) { toast('操作失败') }
+    })
+  }
+  bindPetButtons()
+  try {
+    Promise.resolve(api.petVisible && api.petVisible()).then(function (r) {
+      if (r && r.ok) setPetChip(!!r.visible)
+    }).catch(function () {})
+  } catch (e) {}
+
+  // ===== 设置页 =====
+  function setChipSafe(el, text, kind) { try { setChip(el, text, kind) } catch (e) { el.textContent = text } }
+  function loadSettings() {
+    // 开机自启
+    try {
+      Promise.resolve(api.autostartGet && api.autostartGet()).then(function (r) {
+        if (r && r.ok) $('setAutoStart').checked = !!r.openAtLogin
+      }).catch(function () {})
+    } catch (e) {}
+    // 应用信息
+    try {
+      Promise.resolve(api.appInfo && api.appInfo()).then(function (r) {
+        if (!r || !r.ok) return
+        $('setVersion').textContent = 'v' + r.version
+        $('setRuntime').textContent = 'Electron ' + r.electron + ' · Chromium ' + String(r.chrome || '').split('.')[0] + ' · Node ' + r.node
+        $('setPackaged').textContent = r.packaged ? '已安装版（' + r.exe + '）' : '开发模式'
+        $('setDataDir').textContent = r.dataDir
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  $('setAutoStart').addEventListener('change', function () {
+    var on = this.checked
+    var chip = $('setAutoStartChip'); chip.style.display = ''
+    setChipSafe(chip, on ? '开启中…' : '关闭中…')
+    try {
+      Promise.resolve(api.autostartSet && api.autostartSet(on)).then(function (r) {
+        if (r && r.ok) { setChipSafe(chip, r.openAtLogin ? '已开启' : '已关闭', 'ok'); toast(r.openAtLogin ? '已设为开机自启' : '已取消开机自启') }
+        else { setChipSafe(chip, '设置失败', 'bad'); toast('设置失败：' + ((r && r.error) || '')) }
+      }).catch(function () { setChipSafe(chip, '设置失败', 'bad') })
+    } catch (e) { setChipSafe(chip, '设置失败', 'bad') }
+  })
+  $('setOpenDir').addEventListener('click', function () {
+    try {
+      Promise.resolve(api.openDataDir && api.openDataDir()).then(function (r) {
+        if (!r || !r.ok) toast('打开失败：' + ((r && r.error) || ''))
+      })
+    } catch (e) { toast('打开失败') }
+  })
+  $('setExport').addEventListener('click', function () {
+    var chip = $('setExportChip'); chip.style.display = ''
+    setChipSafe(chip, '导出中…')
+    try {
+      Promise.resolve(api.exportSettings && api.exportSettings()).then(function (r) {
+        if (r && r.ok) { setChipSafe(chip, '已导出到桌面', 'ok'); toast('已导出：' + r.path) }
+        else { setChipSafe(chip, '导出失败', 'bad'); toast('导出失败：' + ((r && r.error) || '')) }
+      }).catch(function () { setChipSafe(chip, '导出失败', 'bad') })
+    } catch (e) { setChipSafe(chip, '导出失败', 'bad') }
+  })
+  $('setOpenLog').addEventListener('click', function () {
+    try {
+      Promise.resolve(api.openLogFile && api.openLogFile()).then(function (r) {
+        if (!r || !r.ok) toast('打开失败：' + ((r && r.error) || ''))
+      })
+    } catch (e) { toast('打开失败') }
+  })
+
+  function setSeg(seg) {
+    noteSeg = seg
+    var btns = document.querySelectorAll('.seg')
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', btns[i].getAttribute('data-seg') === seg)
+    $('addTitle').textContent = seg === 'todo' ? '新增待办' : '新增便签'
+    $('listTitle').textContent = seg === 'todo' ? '待办' : '便签'
+    $('addHint').textContent = seg === 'todo'
+      ? '待办可以设提醒时间；到点桌宠会弹气泡。'
+      : '便签就是随手记，没有提醒时间。'
+    $('dueBtn').style.display = seg === 'todo' ? '' : 'none'
+    $('dueClear').style.display = (seg === 'todo' && dueAtValue) ? '' : 'none'
+    renderNotes()
+  }
+  function loadNotes() {
+    try {
+      Promise.resolve(api.notesList && api.notesList()).then(function (res) {
+        var doc = (res && res.doc) || res || {}
+        NOTES = Array.isArray(doc) ? doc : (doc.notes || [])
+        renderNotes()
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  function notesSave() {
+    try {
+      Promise.resolve(api.notesSave && api.notesSave(NOTES)).then(function (r) {
+        if (r && r.ok === false) toast('保存失败：' + (r.error || ''))
+      }).catch(function () { toast('保存失败') })
+    } catch (e) {}
+  }
+  function renderNotes() {
+    var box = $('noteList'); box.innerHTML = ''
+    var notesN = NOTES.filter(function (x) { return x.kind !== 'todo' }).length
+    var todoN = NOTES.length - notesN
+    $('segNoteCount').textContent = notesN
+    $('segTodoCount').textContent = todoN
+    var list = NOTES.filter(function (x) { return (x.kind === 'todo') === (noteSeg === 'todo') })
+    if (!list.length) {
+      box.innerHTML = '<p class="hint">' + (noteSeg === 'todo' ? '没有待办。' : '没有便签。') + '</p>'
+      $('noteCount').textContent = ''
+      return
+    }
+    $('noteCount').textContent = '共 ' + list.length + ' 条'
+    var sorted = list.slice().sort(function (a, b) {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1
+      return (b.createdAt || 0) - (a.createdAt || 0)
+    })
+    sorted.forEach(function (n) {
+      var row = document.createElement('div')
+      row.className = 'row'
+      var chk = document.createElement('input')
+      chk.type = 'checkbox'; chk.className = 'dshwv-check'; chk.checked = !!n.done
+      chk.style.cssText = 'flex:0 0 auto;width:16px;height:16px'
+      chk.addEventListener('change', function () {
+        n.done = chk.checked; n.updatedAt = Date.now(); notesSave(); renderNotes()
+      })
+      var txt = document.createElement('div')
+      txt.className = 'grow'
+      var t = document.createElement('div')
+      t.textContent = n.text || ''
+      t.style.cssText = 'font-size:13px;' + (n.done ? 'text-decoration:line-through;color:#9aa3b8' : '')
+      txt.appendChild(t)
+      var meta = []
+      meta.push(n.kind === 'todo' ? '待办' : '便签')
+      if (n.dueAt) meta.push('提醒 ' + new Date(n.dueAt).toLocaleString('zh-CN', { hour12: false }))
+      if (n.repeat && n.repeat !== 'once') meta.push('重复：' + ({ daily: '每天', workday: '工作日', weekly: '每周', monthly: '每月' }[n.repeat] || n.repeat))
+      if (meta.length) {
+        var m = document.createElement('div')
+        m.className = 'hint'; m.textContent = meta.join(' · ')
+        txt.appendChild(m)
+      }
+      var edit = document.createElement('button')
+      edit.className = 'btn ghost'
+      edit.textContent = '编辑'
+      edit.style.cssText = 'flex:0 0 auto;padding:4px 10px;font-size:12px'
+      edit.addEventListener('click', function () {
+        txt.innerHTML = ''
+        var inp = document.createElement('input')
+        inp.type = 'text'; inp.value = n.text || ''
+        inp.style.cssText = 'width:100%;max-width:420px'
+        var rep = document.createElement('select')
+        rep.style.cssText = 'margin-left:8px;max-width:120px'
+        ;[['once', '不重复'], ['daily', '每天'], ['workday', '工作日'], ['weekly', '每周'], ['monthly', '每月']].forEach(function (o) {
+          var op = document.createElement('option')
+          op.value = o[0]; op.textContent = o[1]
+          if ((n.repeat || 'once') === o[0]) op.selected = true
+          rep.appendChild(op)
+        })
+        var save = document.createElement('button')
+        save.className = 'btn'; save.textContent = '保存'
+        save.style.cssText = 'margin-left:8px;padding:5px 12px;font-size:12px'
+        var cancel = document.createElement('button')
+        cancel.className = 'btn ghost'; cancel.textContent = '取消'
+        cancel.style.cssText = 'margin-left:6px;padding:5px 12px;font-size:12px'
+        var row2 = document.createElement('div')
+        row2.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap'
+        row2.appendChild(inp); row2.appendChild(rep); row2.appendChild(save); row2.appendChild(cancel)
+        txt.appendChild(row2)
+        save.addEventListener('click', function () {
+          var v = (inp.value || '').trim()
+          if (!v) { toast('内容不能为空'); return }
+          n.text = v
+          n.repeat = rep.value
+          n.updatedAt = Date.now()
+          notesSave()
+          toast('已保存')
+          renderNotes()
+        })
+        cancel.addEventListener('click', renderNotes)
+        inp.focus()
+      })
+      var del = document.createElement('button')
+      del.className = 'btn ghost'; del.textContent = '删除'
+      del.style.cssText = 'flex:0 0 auto;padding:4px 10px;font-size:12px'
+      del.addEventListener('click', function () {
+        NOTES = NOTES.filter(function (x) { return x.id !== n.id })
+        notesSave(); renderNotes(); toast('已删除')
+      })
+      row.appendChild(chk); row.appendChild(txt); row.appendChild(edit); row.appendChild(del)
+      box.appendChild(row)
+    })
+  }
+  var segBtns = document.querySelectorAll('.seg')
+  for (var sb = 0; sb < segBtns.length; sb++) {
+    segBtns[sb].addEventListener('click', function () { setSeg(this.getAttribute('data-seg')) })
+  }
+  $('btnNoteAdd').addEventListener('click', function () {
+    var text = ($('noteText').value || '').trim()
+    if (!text) { toast('先写内容'); return }
+    var kind = noteSeg
+    var dueAt = noteSeg === 'todo' ? dueAtValue : null
+    var now = Date.now()
+    NOTES.unshift({
+      id: 'n_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+      text: text, parts: [], kind: kind, dueAt: dueAt, repeat: (kind === 'todo' ? dueRepeat : 'once'),
+      remindType: 'notification', done: false, remindedAt: null,
+      createdAt: now, updatedAt: now,
+    })
+    notesSave(); renderNotes()
+    $('noteText').value = ''
+    dueAtValue = null; dueRepeat = 'once'; refreshDueBtn()
+    toast('已添加')
+  })
+
+  // ===== 悬浮球 =====
+  // ===== 悬浮球：封面图库（可存多张、点选切换）=====
+  var FACE_LIST_KEY = 'pet:ball-faces:v1'
+  var FACE_KEY = 'pet:ball-face:v1'
+  function faceList() {
+    try { return JSON.parse(localStorage.getItem('_faces_cache') || '[]') } catch (e) { return [] }
+  }
+  function setFaceList(list) {
+    try { localStorage.setItem('_faces_cache', JSON.stringify(list)) } catch (e) {}
+    return api.uiStateSet && api.uiStateSet(FACE_LIST_KEY, JSON.stringify(list))
+  }
+  function faceIdOf(data) { return 'f' + String(data.length) + '_' + String(data).slice(-24).replace(/[^a-z0-9]/gi, '').slice(0, 8) }
+  function renderFaceGrid(list, selected) {
+    var grid = $('ballFaceGrid')
+    if (!grid) return
+    grid.innerHTML = ''
+    // 跟随宠物形象
+    var follow = document.createElement('div')
+    follow.className = 'face-card follow' + (selected ? '' : ' on')
+    follow.innerHTML = '<div style="height:78px;display:flex;align-items:center;justify-content:center;font-size:26px">🐳</div><div class="fname">跟随宠物形象</div>'
+    follow.addEventListener('click', function () {
+      try {
+        Promise.resolve(api.uiStateDel && api.uiStateDel(FACE_KEY)).then(function () {
+          toast('球面已改回跟随宠物形象'); loadBall()
+        })
+      } catch (e) { toast('设置失败') }
+    })
+    grid.appendChild(follow)
+    list.forEach(function (it) {
+      var card = document.createElement('div')
+      card.className = 'face-card' + (selected && it.data === selected ? ' on' : '')
+      var img = document.createElement('img')
+      img.src = it.data
+      img.alt = it.name || '封面'
+      var nm = document.createElement('div')
+      nm.className = 'fname'
+      nm.textContent = it.name || '封面'
+      var del = document.createElement('button')
+      del.className = 'fdel'
+      del.textContent = '×'
+      del.title = '删除这张封面'
+      del.addEventListener('click', function (ev) {
+        ev.stopPropagation()
+        var next = list.filter(function (x) { return x.id !== it.id })
+        Promise.resolve(setFaceList(next)).then(function () {
+          if (selected === it.data) {
+            return Promise.resolve(api.uiStateDel && api.uiStateDel(FACE_KEY)).then(function () { loadBall() })
+          }
+          loadBall()
+        })
+        toast('已删除该封面')
+      })
+      card.appendChild(img); card.appendChild(nm); card.appendChild(del)
+      card.addEventListener('click', function () {
+        try {
+          Promise.resolve(api.uiStateSet && api.uiStateSet(FACE_KEY, it.data)).then(function () {
+            toast('已切换到「' + (it.name || '封面') + '」'); loadBall()
+          })
+        } catch (e) { toast('设置失败') }
+      })
+      grid.appendChild(card)
+    })
+  }
+  function loadBall() {
+    try {
+      Promise.resolve(api.uiStateAll && api.uiStateAll()).then(function (res) {
+        var m = uiMap(res)
+        var selected = m[FACE_KEY] || ''
+        var list = []
+        try { list = JSON.parse(m[FACE_LIST_KEY] || '[]') } catch (e) { list = [] }
+        if (!Array.isArray(list)) list = []
+        if (selected && !list.some(function (x) { return x.data === selected })) {
+          list.unshift({ id: faceIdOf(selected), name: '当前封面', data: selected })
+        }
+        try { localStorage.setItem('_faces_cache', JSON.stringify(list)) } catch (e) {}
+        setChip($('ballFaceState'), selected ? '自定义封面' : '跟随宠物形象', selected ? 'ok' : '')
+        renderFaceGrid(list, selected)
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  function addFace(dataUrl, name) {
+    try {
+      var list = faceList()
+      if (!list.some(function (x) { return x.data === dataUrl })) {
+        list.unshift({ id: faceIdOf(dataUrl), name: name || ('封面 ' + (list.length + 1)), data: dataUrl })
+      }
+      return Promise.resolve(setFaceList(list)).then(function () {
+        return Promise.resolve(api.uiStateSet && api.uiStateSet(FACE_KEY, dataUrl))
+      })
+    } catch (e) { return Promise.resolve() }
+  }
+  $('btnBallFacePick').addEventListener('click', function () { pickWith('ball') })
+  $('btnBallFaceReset').addEventListener('click', function () {
+    try {
+      Promise.resolve(api.uiStateDel && api.uiStateDel(FACE_KEY)).then(function () {
+        toast('已恢复默认球面'); loadBall()
+      }).catch(function () { toast('恢复失败') })
+    } catch (e) { toast('恢复失败') }
+  })
+
+  // ===== 对话历史 =====
+  function fmtChatTime(t) {
+    try {
+      var d = new Date(Number(t) || Date.now())
+      function p2(n) { return n < 10 ? '0' + n : '' + n }
+      return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes())
+    } catch (e) { return '' }
+  }
+  function loadChatHistory() {
+    var box = $('chatHistoryList')
+    if (!box) return
+    try {
+      Promise.resolve(api.chatLogList && api.chatLogList(50)).then(function (r) {
+        if (!r || !r.ok) { box.innerHTML = '<p class="hint">读取失败</p>'; return }
+        var items = r.items || []
+        $('chatHistCount').textContent = items.length ? ('共 ' + (r.total || items.length) + ' 条，显示最近 ' + items.length + ' 条') : ''
+        if (!items.length) { box.innerHTML = '<p class="hint">还没有对话记录。双击桌宠聊天后会出现在这里。</p>'; return }
+        box.innerHTML = ''
+        items.forEach(function (it) {
+          var card = document.createElement('div')
+          card.className = 'chat-hist-item'
+          var q = document.createElement('div')
+          q.className = 'ch-q'
+          q.textContent = '问：' + (it.q || '')
+          var a = document.createElement('div')
+          a.className = 'ch-a'
+          a.textContent = '答：' + (it.a || '')
+          var t = document.createElement('div')
+          t.className = 'ch-t'
+          t.textContent = fmtChatTime(it.t)
+          card.appendChild(q); card.appendChild(a); card.appendChild(t)
+          box.appendChild(card)
+        })
+      }).catch(function () { box.innerHTML = '<p class="hint">读取失败</p>' })
+    } catch (e) { box.innerHTML = '<p class="hint">读取失败</p>' }
+  }
+  if ($('btnChatHistRefresh')) $('btnChatHistRefresh').addEventListener('click', loadChatHistory)
+  if ($('btnChatHistClear')) $('btnChatHistClear').addEventListener('click', function () {
+    try {
+      Promise.resolve(api.chatLogClear && api.chatLogClear()).then(function (r) {
+        var chip = $('chatHistChip'); chip.style.display = ''
+        setChip(chip, r && r.ok ? '已清空' : '清空失败', r && r.ok ? 'ok' : 'bad')
+        loadChatHistory()
+      })
+    } catch (e) {}
+  })
+  loadChatHistory()
+
+  // ===== 宠物声音（音效 / 音量 / 气泡）=====
+  function setWChip(text, kind) {
+    var chip = $('wCfgChip')
+    if (!chip) return
+    chip.style.display = ''
+    setChip(chip, text, kind)
+  }
+  function loadWidgetCfg() {
+    try {
+      Promise.resolve(api.widgetCfgGet && api.widgetCfgGet()).then(function (r) {
+        if (!r || !r.ok) return
+        if (r.sound) $('wSound').value = r.sound
+        if (r.volume !== '') {
+          $('wVolume').value = r.volume
+          $('wVolumeVal').textContent = Math.round(Number(r.volume) * 100) + '%'
+        } else {
+          $('wVolumeVal').textContent = '默认'
+        }
+        if (r.bubble !== '') $('wBubble').checked = String(r.bubble) === '1'
+        else $('wBubble').checked = true
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  if ($('wSound')) $('wSound').addEventListener('change', function () {
+    try {
+      Promise.resolve(api.widgetCfgSet && api.widgetCfgSet('sound', this.value)).then(function () {
+        setWChip('音效：' + $('wSound').selectedOptions[0].textContent, 'ok'); toast('音效已切换')
+      })
+    } catch (e) { toast('设置失败') }
+  })
+  if ($('wVolume')) $('wVolume').addEventListener('input', function () {
+    var v = Number(this.value)
+    $('wVolumeVal').textContent = Math.round(v * 100) + '%'
+    try { api.widgetCfgSet && api.widgetCfgSet('volume', String(v)) } catch (e) {}
+  })
+  if ($('wBubble')) $('wBubble').addEventListener('change', function () {
+    var on = this.checked
+    try {
+      Promise.resolve(api.widgetCfgSet && api.widgetCfgSet('bubble', on ? '1' : '0')).then(function () {
+        setWChip(on ? '气泡：开' : '气泡：关', on ? 'ok' : 'warn'); toast(on ? '已允许冒泡' : '已关闭气泡')
+      })
+    } catch (e) { toast('设置失败') }
+  })
+  loadWidgetCfg()
+
+  // ===== 语录池手动重建 =====
+  if ($('btnQuotesRebuild')) $('btnQuotesRebuild').addEventListener('click', function () {
+    var btn = this
+    var chip = $('qRebuildChip')
+    btn.disabled = true
+    setChip(chip, '正在重建…（最长 120s）')
+    try {
+      Promise.resolve(api.quotesRebuild && api.quotesRebuild()).then(function (r) {
+        btn.disabled = false
+        if (r && r.ok) {
+          setChip(chip, '重建完成 · ' + (r.total || 0) + ' 条', 'ok')
+          toast('语录池已重建：' + (r.total || 0) + ' 条')
+          loadQuotes()
+        } else {
+          setChip(chip, '重建失败', 'bad')
+          toast('重建失败：' + ((r && r.error) || '未知错误'))
+        }
+      }).catch(function (e) {
+        btn.disabled = false
+        setChip(chip, '重建失败', 'bad')
+        toast('重建失败：' + e)
+      })
+    } catch (e) { btn.disabled = false; setChip(chip, '重建失败', 'bad') }
+  })
+
+  // ===== 屏幕光辉（照搬宠物端卡片：配色即时生效）=====
+  var GLOW_PRESETS = [
+    { id: 'green', n: '深蓝 → 紫', a: '#1D4ED8', b: '#6D28D9', core: '#3B82F6' },
+    { id: 'cyan', n: '青蓝 → 蓝紫', a: '#3FC1FF', b: '#9B5CFF', core: '#9BE4FF' },
+    { id: 'fire', n: '黄 → 橙红', a: '#FFD24A', b: '#FF5C2E', core: '#FFC07A' },
+  ]
+  var GLOW_DEFAULT = { scheme: 'green', a: '#1D4ED8', b: '#6D28D9', core: '#3B82F6' }
+  var glowCfgState = { scheme: 'green', a: '#1D4ED8', b: '#6D28D9', core: '#3B82F6' }
+  function hexToRgbArr(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim())
+    if (!m) return null
+    var v = parseInt(m[1], 16)
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+  }
+  function rgbTriplet(c) { return (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) }
+  function mixWhiteArr(c, amt) { return [c[0] + (255 - c[0]) * amt, c[1] + (255 - c[1]) * amt, c[2] + (255 - c[2]) * amt] }
+  function paintGlowCard(cfg) {
+    var bar = $('glowEdgeBar')
+    if (bar) {
+      var pa = hexToRgbArr(cfg.a) || hexToRgbArr(GLOW_DEFAULT.a)
+      var pb = hexToRgbArr(cfg.b) || hexToRgbArr(GLOW_DEFAULT.b)
+      var pc = cfg.core ? hexToRgbArr(cfg.core) : null
+      if (!pc) pc = mixWhiteArr(pa, 0.18)
+      bar.style.setProperty('--glow-a', rgbTriplet(pa))
+      bar.style.setProperty('--glow-b', rgbTriplet(pb))
+      bar.style.setProperty('--glow-c', rgbTriplet(pc))
+    }
+    if ($('glowA')) $('glowA').value = cfg.a
+    if ($('glowB')) $('glowB').value = cfg.b
+    var btns = document.querySelectorAll('.pet-glow-swatch')
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', btns[i].getAttribute('data-scheme') === cfg.scheme)
+    setChip($('glowState'), cfg.scheme === 'custom' ? '自定义' : '预设方案', 'ok')
+  }
+  function saveGlowCfg(cfg, silent) {
+    glowCfgState = cfg
+    paintGlowCard(cfg)
+    try {
+      Promise.resolve(api.uiStateSet && api.uiStateSet('pet:glow-cfg:v1', JSON.stringify(cfg))).then(function () {
+        if (!silent) toast('光辉配色已生效')
+      }).catch(function () { if (!silent) toast('保存失败') })
+    } catch (e) { if (!silent) toast('保存失败') }
+    try { api.uiStateSet && api.uiStateSet('pet:glow-len:v1', String(($('glowLen') || {}).value || 150)) } catch (e) {}
+    try { api.uiStateSet && api.uiStateSet('pet:glow-depth:v1', String(($('glowDepth') || {}).value || 7)) } catch (e) {}
+  }
+  function buildGlowSwatches() {
+    var box = $('glowSwatches')
+    if (!box || box.childElementCount) return
+    GLOW_PRESETS.forEach(function (p) {
+      var b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'pet-glow-swatch'
+      b.setAttribute('data-scheme', p.id)
+      b.textContent = p.n
+      b.style.background = 'linear-gradient(90deg,' + p.a + ',' + p.b + ')'
+      b.addEventListener('click', function () { saveGlowCfg({ scheme: p.id, a: p.a, b: p.b, core: p.core }) })
+      box.appendChild(b)
+    })
+  }
+  buildGlowSwatches()
+  function loadGlow() {
+    try {
+      Promise.resolve(api.uiStateAll && api.uiStateAll()).then(function (res) {
+        var m = uiMap(res)
+        var depth = Number(m['pet:glow-depth:v1'] || 7)
+        var len = Number(m['pet:glow-len:v1'] || 150)
+        var bright = Number(m['pet:glow-bright:v1'] || 1.8)
+        if ($('glowBright')) { $('glowBright').value = bright; $('glowBrightVal').textContent = bright.toFixed(1) + '×' }
+        if ($('glowDepth')) { $('glowDepth').value = depth; $('glowDepthVal').textContent = depth + 'px' }
+        if ($('glowLen')) { $('glowLen').value = len; $('glowLenVal').textContent = len + 'px' }
+        var cfg = null
+        try { cfg = JSON.parse(m['pet:glow-cfg:v1'] || 'null') } catch (e) {}
+        var use = GLOW_DEFAULT
+        if (cfg && hexToRgbArr(cfg.a) && hexToRgbArr(cfg.b)) {
+          var preset = null
+          for (var i = 0; i < GLOW_PRESETS.length; i++) if (GLOW_PRESETS[i].id === cfg.scheme) { preset = GLOW_PRESETS[i]; break }
+          use = preset ? { scheme: preset.id, a: preset.a, b: preset.b, core: preset.core }
+                       : { scheme: 'custom', a: cfg.a, b: cfg.b, core: cfg.core || null }
+        }
+        glowCfgState = use
+        paintGlowCard(use)
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  if ($('glowDepth')) $('glowDepth').addEventListener('input', function () {
+    $('glowDepthVal').textContent = this.value + 'px'
+    try { api.uiStateSet('pet:glow-depth:v1', String(this.value)) } catch (e) {}
+  })
+  if ($('glowLen')) $('glowLen').addEventListener('input', function () {
+    $('glowLenVal').textContent = this.value + 'px'
+    try { api.uiStateSet('pet:glow-len:v1', String(this.value)) } catch (e) {}
+  })
+  if ($('glowBright')) $('glowBright').addEventListener('input', function () {
+    $('glowBrightVal').textContent = Number(this.value).toFixed(1) + '×'
+    try { api.uiStateSet('pet:glow-bright:v1', String(this.value)) } catch (e) {}
+  })
+  if ($('glowA')) $('glowA').addEventListener('input', function () {
+    saveGlowCfg({ scheme: 'custom', a: this.value, b: $('glowB').value, core: null })
+  })
+  if ($('glowB')) $('glowB').addEventListener('input', function () {
+    saveGlowCfg({ scheme: 'custom', a: $('glowA').value, b: this.value, core: null })
+  })
+  if ($('btnGlowReset')) $('btnGlowReset').addEventListener('click', function () {
+    saveGlowCfg({ scheme: GLOW_DEFAULT.scheme, a: GLOW_DEFAULT.a, b: GLOW_DEFAULT.b, core: GLOW_DEFAULT.core })
+  })
+
+  // ===== 对话设置 =====
+  function loadChat() {
+    try {
+      Promise.resolve(api.llmGetConfig && api.llmGetConfig()).then(function (cfg) {
+        cfg = cfg || {}
+        if (cfg.model) $('chatModel').value = cfg.model
+        if (cfg.baseUrl) $('chatBase').value = cfg.baseUrl
+        if (typeof cfg.searchMax === 'number') $('chatSearch').value = cfg.searchMax
+        $('chatKeep').checked = cfg.keepContext !== false
+        setChip($('chatChip'), cfg.hasKey ? '已连接' : '未配置 Key', cfg.hasKey ? 'ok' : 'warn')
+      }).catch(function () {})
+    } catch (e) {}
+  }
+  $('btnChatSave').addEventListener('click', function () {
+    var patch = {
+      model: ($('chatModel').value || '').trim(),
+      baseUrl: ($('chatBase').value || '').trim(),
+      searchMax: Number($('chatSearch').value || 0),
+      keepContext: !!$('chatKeep').checked,
+    }
+    try {
+      Promise.resolve(api.llmSetConfig && api.llmSetConfig(patch)).then(function (r) {
+        if (r && r.ok === false) { setChip($('chatChip'), '保存失败', 'bad'); toast('保存失败：' + (r.error || '')); return }
+        setChip($('chatChip'), '已保存', 'ok')
+        toast('对话设置已保存')
+      }).catch(function () { toast('保存失败') })
+    } catch (e) { toast('保存失败') }
+  })
+  loadOverview()
+  loadAutoStart()
+  loadRoles()
+  loadBaidu()
+  loadWeather()
+  loadNotes()
+  setSeg('note')
+  loadBall()
+  loadGlow()
+  setTimeout(drawGlowPreview, 400)
+  loadChat()
+  loadQuotes()
+  loadBalance()
+
+  // —— 概览自动刷新 ——
+  // 每 10s 刷一次（只读本地配置与记账，不发网络请求），窗口回到前台时再立即刷一次；
+  // 只在概览页可见时刷新，避免在别的页签空转。
+  var ovTimer = 0
+  function isOverviewVisible() {
+    var p = document.getElementById('page-overview')
+    return !!(p && p.classList.contains('on') && !document.hidden)
+  }
+  function startOverviewTicker() {
+    clearInterval(ovTimer)
+    ovTimer = setInterval(function () {
+      if (isOverviewVisible()) { try { loadOverview() } catch (e) {} }
+    }, 10000)
+  }
+  startOverviewTicker()
+  window.addEventListener('focus', function () { try { loadOverview() } catch (e) {} })
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { try { loadOverview() } catch (e) {} }
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN" data-page-node-id="JI8thurki2RbGFdXAnUSJQ">
+<head data-page-node-id="M8FF8jRPpGliQ9JCHi0zKP">
+<meta charset="utf-8" data-page-node-id="Ti1kfrHgIC0v6XNwJQ1Zk8" />
+<title>气泡照搬鲸鱼娘预览</title>
+<style>
+  /* 这页只是 preview，**完全照搬 dshwv-bubble 的样式**，
+     不掺入项目原本的"贴头自适应"变量。目标是让你拿它跟鲸鱼娘真机截图对比。 */
+  :root {
+    --bubble-u: 3.4; /* 模拟 350px 宽泡 → boxW/1026 */
+    --bubble-w: 350px;
+  }
+  body {
+    margin: 0; padding: 24px;
+    background: #e8ecf2;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #333;
+  }
+  h2 { margin: 0 0 16px; }
+  .stage {
+    position: relative;
+    width: 460px;
+    height: 380px;
+    background: #fff;
+    border: 1px solid #b0bec5;
+    border-radius: 4px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.10);
+  }
+  /* 宠物占右下 59.45%，纯色占位模仿鲸鱼娘布局 */
+  .pet {
+    position: absolute; right: 0; bottom: 0;
+    width: 59.45%; height: 59.45%;
+    background: linear-gradient(135deg, #5d83c9 0%, #2c4d8b 100%);
+    border-radius: 50% 50% 6px 6px / 60% 60% 6px 6px;
+    box-shadow: inset -10px -10px 0 rgba(0,0,0,0.10);
+  }
+  /* 气泡层：照搬 dshwv-bubble line 140 */
+  .bubble {
+    position: absolute;
+    left: 0; top: 0;
+    width: var(--bubble-w, 350px);
+    aspect-ratio: 1026 / 700;
+    z-index: 10;
+    color: #536ba9;
+    pointer-events: none;
+  }
+  .bubble-svg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block;
+    pointer-events: none;
+    filter: drop-shadow(0 4px 10px rgba(32, 49, 112, 0.22));
+  }
+  /* 弹入段：尾巴尖 → 尾巴根 → 云团 → 文字（line 149-156） */
+  .bubble-svg .bb-shape, .bubble-svg .bb-b1, .bubble-svg .bb-b2 {
+    opacity: 0;
+    transform: scale(0.7);
+    transform-box: fill-box; transform-origin: 50% 50%;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  .bubble.is-open .bb-shape, .bubble.is-open .bb-b1, .bubble.is-open .bb-b2 {
+    opacity: 1; transform: none;
+  }
+  .bubble.is-open .bb-b2   { transition-delay: 0s; }
+  .bubble.is-open .bb-b1   { transition-delay: 0.13s; }
+  .bubble.is-open .bb-shape{ transition-delay: 0.26s; }
+  /* 文字层：line 155-156 */
+  .bubble-body {
+    position: absolute;
+    left: 44.25%; top: 38%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    line-height: 1.15;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.16s ease 0.36s;
+  }
+  .bubble.is-open .bubble-body { opacity: 1; }
+  .bubble-label { font-size: calc(var(--bubble-u) * 18px); font-weight: 600; letter-spacing: 0.04em; }
+  .bubble-amount { font-size: calc(var(--bubble-u) * 38px); font-weight: 800; line-height: 1.05; }
+  .bubble-hint { font-size: calc(var(--bubble-u) * 14px); color: #9fb0d9; letter-spacing: 0.02em; margin-top: 4px; }
+
+  /* 控制按钮：点一下"is-open" 看弹入动画 */
+  .ctrl { margin-top: 18px; display: flex; gap: 8px; align-items: center; }
+  button { padding: 6px 12px; border: 1px solid #203170; background: #203170; color: #fff; border-radius: 4px; cursor: pointer; }
+  button.secondary { background: #fff; color: #203170; }
+
+  /* 标注：几何参数 */
+  table { margin-top: 28px; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 4px 12px; border: 1px solid #c8d0d8; text-align: left; }
+  th { background: #f3f6fa; }
+</style>
+</head>
+<body data-page-node-id="0UtGwPf2hGhvjA9eNCN58g">
+  <h2 data-page-node-id="8LiLaMi0X5S6snZx1MIBuJ">气泡照搬鲸鱼娘预览（open class 触发后看弹入）</h2>
+  <div class="stage" id="stage" data-page-node-id="F4LZQ1QmQ4nEcsKbGAtTmU">
+    <div class="bubble is-open" id="bub" data-page-node-id="uTGHZtXlm5nIEulLeHZj1u">
+      <svg class="bubble-svg" viewBox="0 0 1026 700" preserveAspectRatio="xMidYMid meet" data-page-node-id="U6evZBvuOUXR1USTb1KSIk">
+        <path class="bb-shape"
+              fill="#ffffff" stroke="#203170" stroke-width="18"
+              stroke-linejoin="round" stroke-linecap="round"
+              d="M 827 248 A 373 232 0 1 0 81 246 A 373 232 0 0 0 301 465 A 57 32 10 0 0 413 484 A 373 232 0 0 0 827 248 Z" data-page-node-id="RYmCTe00KkP0FDdryB3X7B" />
+        <ellipse class="bb-b1" cx="352" cy="561" rx="37.5" ry="26"
+                 fill="#ffffff" stroke="#203170" stroke-width="18" data-page-node-id="jdgFou3Kc0xzxoQqLbnG9Z" />
+        <ellipse class="bb-b2" cx="442" cy="646" rx="24.5" ry="18"
+                 fill="#ffffff" stroke="#203170" stroke-width="18" data-page-node-id="0NkUdDEsNBjn2K2MH1jpfu" />
+      </svg>
+      <div class="bubble-body" data-page-node-id="7Q4aewxac5TWsMQFeZ5JUG">
+        <div class="bubble-label" data-page-node-id="Wdax9DXwrDRgokpZqFjaEU">DeepSeek 余额</div>
+        <div class="bubble-amount" data-page-node-id="A26H6dG69FzACtUCdpXHre">¥ 10.00</div>
+        <div class="bubble-hint" data-page-node-id="lfc8jjq0h38OaVwlDdTYpa">获取失败</div>
+      </div>
+    </div>
+    <div class="pet" data-page-node-id="CSRqtmI95rGczwKFTyEEXv"></div>
+  </div>
+
+  <div class="ctrl" data-page-node-id="plHLZx8HC1hzniwScRB05P">
+    <button onclick="document.getElementById('bub').classList.add('is-open')" data-page-node-id="LSqClcRWEIH9Q4DtIx2N1Q">is-open (弹入)</button>
+    <button class="secondary" onclick="document.getElementById('bub').classList.remove('is-open')" data-page-node-id="1O1dMoyKf5TCgRtoLPzX1N">关闭 (收起)</button>
+    <span style="margin-left:8px;color:#666" data-page-node-id="FQ97C9LPIwQJw8Z8V6z2d7">对比鲸鱼娘真机截图：椭圆轮廓、两只尾巴圆点、字号、蓝紫文字层级</span>
+  </div>
+
+  <table data-page-node-id="nvd0Lc34PumRe53pA7jdj7">
+    <tr data-page-node-id="t1cO9dnRxrt5YGmD1VKSnc"><th data-page-node-id="faAtJtFNdUv3T9LoRppuMa">项</th><th data-page-node-id="Y2b9Gh2t4AcB3rQjoJdgJQ">本预览值</th><th data-page-node-id="kj02MB3HEyrA1LhoCD3pd0">鲸鱼娘源</th></tr>
+    <tr data-page-node-id="FsHr1gg2bBPqk9l0IUMGU6"><td data-page-node-id="MlWdYC0GQ3eixYNlmTLHFg">气泡 viewBox</td><td data-page-node-id="Ljj8YpRFAVoslXLQl7Cli2">0 0 1026 700</td><td data-page-node-id="FqzeChcsWxCqP2Moad8tEY">0 0 1026 700</td></tr>
+    <tr data-page-node-id="dlVQWfS7T2kuXlOmqvg6ac"><td data-page-node-id="jfNocHQBXX2kuqHClmKjHe">主体 path d</td><td colspan="2" style="font-family:monospace;font-size:11px" data-page-node-id="cFsMNoViuqsWwDsBEnfAPn">
+      M 827 248 A 373 232 0 1 0 81 246 A 373 232 0 0 0 301 465 A 57 32 10 0 0 413 484 A 373 232 0 0 0 827 248 Z
+    </td></tr>
+    <tr data-page-node-id="VWFstUv0VyRDDjzi4b6yeh"><td data-page-node-id="4t6JQTFyoN3uho1kgVym1U">尾巴 b1</td><td data-page-node-id="pczqqroOfTD4kJghOE7fC3">cx=352 cy=561 rx=37.5 ry=26</td><td data-page-node-id="1rQBoW212vq45XWwtw9kh2">完全一致</td></tr>
+    <tr data-page-node-id="xvoieEVzmcpNnnKdNR1Pbk"><td data-page-node-id="wTrfueggDKEt728hQVCIDw">尾巴 b2</td><td data-page-node-id="aijdyp87BMDbf2N5bHRd7W">cx=442 cy=646 rx=24.5 ry=18</td><td data-page-node-id="AcHVXRaW0gbC3O9hSifQu6">完全一致</td></tr>
+    <tr data-page-node-id="wKqSB2gLVLNOEM42dUrMDK"><td data-page-node-id="Y7pWMu6qVpDBIvAfkfIE4K">描边</td><td data-page-node-id="9ohMV2kDEOX6wAGcQhYjrA">#203170 width=18 stroke-linecap=round</td><td data-page-node-id="1zMF08ppm9JQRMTYG09OXX">完全一致</td></tr>
+    <tr data-page-node-id="5Zy8684z50sB99ae06sKlX"><td data-page-node-id="92ljmLLupnMZdLn7s0dJsm">填充</td><td data-page-node-id="FzlKoljA5DNYYLgYBXmA4b">#FFFFFF</td><td data-page-node-id="TWSJaEaxkCFAUlTQwfO1YL">完全一致</td></tr>
+    <tr data-page-node-id="iLtdAifLMN2EMfeHW7VzCm"><td data-page-node-id="mL5OT4flNDSkEmYhyx2Z0m">preserveAspectRatio</td><td data-page-node-id="PO1lZdQaJcNhvcnPj6NDlU">xMidYMid meet</td><td data-page-node-id="lT98bvo1frCNhHM4NL85Y6">完全一致</td></tr>
+    <tr data-page-node-id="ELS3psecMnJ6TA3tAtHUWJ"><td data-page-node-id="nYQD7oKPIa7LTJLuT5Ua7L">文字定位</td><td data-page-node-id="Ho9yIKqoV0JDOsNwBxpq2S">left:44.25% top:38% translate(-50%,-50%)</td><td data-page-node-id="zak6dHHI65ieK3IGwiLola">完全一致</td></tr>
+    <tr data-page-node-id="GzhgWJ6wqblfDDHeCvJ4S5"><td data-page-node-id="CdWrH0V3GXA7Uf4nHVJ19X">文字色</td><td data-page-node-id="ngyNhCwpRaQksIE4gB4Apm">#536ba9 / hint #9fb0d9</td><td data-page-node-id="LyEz6m8SevKq5DC2Hzs76A">完全一致</td></tr>
+    <tr data-page-node-id="AGt2lqK7bYkR9mHcxqSsGv"><td data-page-node-id="EI9pa072vgSI6p6qrdiFmP">弹入延时</td><td data-page-node-id="LLkZ5zd3o4xQpZPVkNis1G">b2 0s / b1 0.13s / shape 0.26s / text 0.36s</td><td data-page-node-id="GcRczsAlfsvE9FEsvsKOUr">完全一致</td></tr>
+  </table>
+</body>
+</html>

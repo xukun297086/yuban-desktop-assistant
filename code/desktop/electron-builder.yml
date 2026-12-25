@@ -1,0 +1,30 @@
+appId: com.yuban.desktop-pet
+productName: 屿伴
+copyright: 屿伴
+directories:
+  output: dist-installer
+  buildResources: assets
+files:
+  - electron/**/*
+  - src/**/*
+  - assets/**/*
+  - scripts/**/*
+  - package.json
+asarUnpack:
+  - src/whale/**/*
+  - src/assets/**/*
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/yuban.ico
+  artifactName: yuban-setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 屿伴
+  uninstallDisplayName: 屿伴
