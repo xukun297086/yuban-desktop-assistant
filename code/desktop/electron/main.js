@@ -3649,16 +3649,15 @@ ipcMain.handle('balance-correct', (_e, payload) => {
 })
 
 // ---------------------------------------------------------------------------
-// AI 额度兼容 —— 按岛仔的方法：读取本机客户端登录，查询官方额度接口（只读）
-//   第一期：WorkBuddy（本地客户端登录类）。
-//   登录来源（只读，不改写任何客户端文件）：
-//     A. 岛仔已保存的 WorkBuddy 会话 %APPDATA%\Daozai\credentials\workbuddy-<slot>.bin
-//        （DPAPI 加密，只在内存里解密；slot 从 %APPDATA%\Daozai\ai-quota.json 取）
-//     B. WorkBuddy 桌面端 .workbuddy\auth\workbuddy-desktop.info（只有 accessToken 是明文字符串时才可用）
-//   官方接口：POST <origin>/billing/meter/get-user-resource-summary
-//     Headers: Authorization: Bearer <accessToken>, X-User-Id, X-Domain
-//   解析（与岛仔 workbuddy_quota.rs 相同）：
-//     data.Packages[].CycleRemainCapacity 求和 = 剩余积分；CreditGroups 作明细
+// AI 额度 —— WorkBuddy 独立授权（不依赖岛仔安装或运行）
+//   登录流程参考岛仔（Renly1994/xiaotang-daozai，MIT）的 workbuddy_login.rs：
+//     1. POST https://www.codebuddy.cn/v2/plugin/auth/state?platform=yuban 创建一次性请求
+//     2. 用默认浏览器打开返回的官方登录地址，轮询 /v2/plugin/auth/token 等授权结果
+//     3. GET /v2/plugin/accounts 选择个人账号，绑定 uid（slot = SHA-256(uid)）
+//     4. 查询 POST /billing/meter/get-user-resource-summary；过期时用 refresh token 续期
+//   登录会话用当前 Windows 用户的 DPAPI 加密后保存在本应用 pet-data/workbuddy-session.json；
+//   不读取岛仔的凭据，也不改写 WorkBuddy / 岛仔的文件。
+//   另外仍兼容旧版 WorkBuddy 桌面端明文 accessToken（新版桌面端的加密 token 不解密）。
 //   凭据永远不出主进程、不写日志、不写入缓存（缓存只记额度快照）
 // ---------------------------------------------------------------------------
 const wbQuotaCacheFile = () => path.join(petDataDir(), 'workbuddy-quota-cache.json')
@@ -3676,60 +3675,339 @@ function writeWbQuotaCache(doc) {
     fs.writeFileSync(wbQuotaCacheFile(), JSON.stringify(doc, null, 2), 'utf8')
   } catch (e) {}
 }
-function dpapiUnprotectJson(file) {
-  return new Promise((resolve, reject) => {
-    const ps = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $b=[IO.File]::ReadAllBytes($env:WB_DPAPI_FILE); $p=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($p))"
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-      env: Object.assign({}, process.env, { WB_DPAPI_FILE: file }),
-      windowsHide: true, timeout: 15000, maxBuffer: 4 * 1024 * 1024,
-    }, (err, stdout) => {
-      if (err) { reject(new Error('无法读取 Windows 安全保存的 WorkBuddy 登录')); return }
-      try { resolve(JSON.parse(Buffer.from(String(stdout).trim(), 'base64').toString('utf8'))) }
-      catch (e) { reject(new Error('WorkBuddy 登录会话格式无效')) }
-    })
-  })
+const WB_LOGIN_ORIGIN = 'https://www.codebuddy.cn'
+const WB_LOGIN_PLATFORM = 'yuban'
+const WB_LOGIN_TIMEOUT_MS = 10 * 60 * 1000
+const WB_LOGIN_POLL_MS = 2000
+const WB_SUMMARY_PATH = '/billing/meter/get-user-resource-summary'
+const WB_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36'
+const wbSessionFile = () => path.join(petDataDir(), 'workbuddy-session.json')
+let wbSessionCache = { file: '', mtimeMs: 0, session: null, loadError: '' }
+let wbLoginState = { phase: 'idle', message: '', error: '', startedAt: 0, connectedAt: 0, gen: 0 }
+
+function wbSlot(uid) {
+  return crypto.createHash('sha256').update(String(uid || '')).digest('hex')
 }
-function listWorkBuddySessions() {
-  const out = []
-  const seen = {}
-  const dz = String(process.env.DAOZAI_DATA_DIR || '').trim() || path.join(app.getPath('appData'), 'Daozai')
-  let cfg = null
-  try { cfg = JSON.parse(fs.readFileSync(path.join(dz, 'ai-quota.json'), 'utf8')) } catch (e) {}
-  if (cfg && Array.isArray(cfg.accounts)) {
-    for (const a of cfg.accounts) {
-      if (!a || a.provider !== 'WorkBuddy') continue
-      const slot = String(a.slot || '')
-      if (!/^[a-f0-9]{64}$/i.test(slot)) continue
-      const file = path.join(dz, 'credentials', 'workbuddy-' + slot + '.bin')
-      if (!fs.existsSync(file)) continue
-      seen[slot] = true
-      out.push({ slot, alias: String(a.alias || '').trim() || 'WorkBuddy', file, kind: 'daozai' })
-    }
+function wbSessionOrigin(session) {
+  const raw = String((session && session.origin) || WB_LOGIN_ORIGIN).replace(/\/+$/, '')
+  let u
+  try { u = new URL(raw) } catch (e) { return '' }
+  if (u.protocol !== 'https:' || (u.hostname !== 'www.codebuddy.cn' && u.hostname !== 'www.workbuddy.cn')) return ''
+  return u.origin
+}
+function wbNormAuth(data) {
+  if (!data || typeof data !== 'object') return null
+  const accessToken = (typeof data.accessToken === 'string' && data.accessToken) || (typeof data.access_token === 'string' && data.access_token) || ''
+  const refreshToken = (typeof data.refreshToken === 'string' && data.refreshToken) || (typeof data.refresh_token === 'string' && data.refresh_token) || ''
+  return {
+    accessToken: accessToken,
+    refreshToken: refreshToken,
+    domain: String(data.domain || ''),
+    uid: data.uid !== undefined && data.uid !== null ? String(data.uid) : '',
   }
+}
+function wbMergeAuth(oldAuth, data) {
+  const next = wbNormAuth(data)
+  if (!next || !next.accessToken) return null
+  const prev = oldAuth || {}
+  next.refreshToken = next.refreshToken || prev.refreshToken || ''
+  next.domain = next.domain || prev.domain || ''
+  next.uid = prev.uid || next.uid || ''
+  return next
+}
+async function wbReadStoredSession() {
+  const file = wbSessionFile()
+  let st = null
+  try { st = fs.statSync(file) } catch (e) {
+    wbSessionCache = { file: file, mtimeMs: 0, session: null, loadError: '' }
+    return null
+  }
+  if (wbSessionCache.file === file && wbSessionCache.mtimeMs === st.mtimeMs && wbSessionCache.session) return wbSessionCache.session
   try {
-    const dir = path.join(dz, 'credentials')
-    for (const name of fs.readdirSync(dir)) {
-      const m = /^workbuddy-([a-f0-9]{64})\.bin$/i.exec(name)
-      if (!m || seen[m[1]]) continue
-      seen[m[1]] = true
-      out.push({ slot: m[1], alias: 'WorkBuddy', file: path.join(dir, name), kind: 'daozai' })
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
+    if (!doc || typeof doc.sessionEnc !== 'string' || !doc.sessionEnc) throw new Error('保存格式无效')
+    const raw = await dpapiUtf8Transform('unprotect', doc.sessionEnc)
+    const session = JSON.parse(raw)
+    const auth = session && session.auth
+    if (!auth || !auth.accessToken || !auth.uid) throw new Error('登录信息不完整')
+    if (doc.slot && wbSlot(auth.uid) !== String(doc.slot)) throw new Error('账号标识不匹配')
+    session.origin = wbSessionOrigin(session) || WB_LOGIN_ORIGIN
+    session.ua = session.ua || WB_UA
+    session.cookie = session.cookie || ''
+    wbSessionCache = { file: file, mtimeMs: st.mtimeMs, session: session, loadError: '' }
+    return session
+  } catch (e) {
+    console.log('[额度] WorkBuddy 本机保存的登录无法读取，需要重新连接')
+    wbSessionCache = { file: file, mtimeMs: 0, session: null, loadError: 'WorkBuddy 本机保存的登录无法读取，请重新连接 WorkBuddy' }
+    return null
+  }
+}
+async function wbWriteStoredSession(session) {
+  const auth = session && session.auth
+  if (!auth || !auth.accessToken || !auth.uid) throw new Error('WorkBuddy 登录信息不完整')
+  const file = wbSessionFile()
+  const enc = await dpapiUtf8Transform('protect', JSON.stringify(session))
+  const doc = { version: 1, slot: wbSlot(auth.uid), sessionEnc: enc, updatedAt: Date.now() }
+  fs.mkdirSync(petDataDir(), { recursive: true })
+  const tmp = file + '.tmp'
+  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2), 'utf8')
+  try { fs.renameSync(tmp, file) } catch (e) { try { fs.unlinkSync(file) } catch (e2) {} ; fs.renameSync(tmp, file) }
+  wbSessionCache = { file: file, mtimeMs: fs.statSync(file).mtimeMs, session: session, loadError: '' }
+}
+function wbClearStoredSession() {
+  try { fs.unlinkSync(wbSessionFile()) } catch (e) {}
+  wbSessionCache = { file: wbSessionFile(), mtimeMs: 0, session: null, loadError: '' }
+}
+function wbSessionHeaders(session) {
+  const auth = (session && session.auth) || {}
+  const headers = {
+    Accept: 'application/json',
+    'User-Agent': (session && session.ua) || WB_UA,
+    'X-Client-Platform': 'web',
+    'X-User-Id': String(auth.uid || ''),
+    'X-Domain': String(auth.domain || ''),
+  }
+  if (session && session.cookie) headers.Cookie = session.cookie
+  if (auth.accessToken) headers.Authorization = 'Bearer ' + auth.accessToken
+  return headers
+}
+async function wbRequest(session, method, pathname, body) {
+  const origin = wbSessionOrigin(session)
+  if (!origin) return { ok: false, error: 'WorkBuddy 登录来源无效' }
+  const headers = wbSessionHeaders(session)
+  if (method !== 'GET') headers['Content-Type'] = 'application/json'
+  let res
+  try {
+    res = await fetch(origin + pathname, {
+      method: method,
+      headers: headers,
+      body: method === 'GET' ? undefined : (body === undefined ? '{}' : body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+    })
+  } catch (e) {
+    return { ok: false, transport: true, error: '无法连接 WorkBuddy 官网，请稍后重试' }
+  }
+  let text = ''
+  try { text = await res.text() } catch (e) { return { ok: false, transport: true, error: '读取 WorkBuddy 官网响应失败' } }
+  let j = null
+  try { j = JSON.parse(text) } catch (e) {}
+  if (res.status === 401 || res.status === 403) return { ok: false, expired: true, status: res.status, error: 'WorkBuddy 登录已过期，请重新连接 WorkBuddy' }
+  if (!res.ok) return { ok: false, status: res.status, error: 'WorkBuddy 官网返回 ' + res.status + '，请稍后重试' }
+  if (!j || typeof j !== 'object') return { ok: false, error: 'WorkBuddy 官网返回了无效数据' }
+  return { ok: true, json: j, status: res.status }
+}
+async function wbRefreshSession(session) {
+  const auth = (session && session.auth) || {}
+  if (!auth.refreshToken) return { ok: false, expired: true, error: 'WorkBuddy 登录已过期，请重新连接 WorkBuddy' }
+  const origin = wbSessionOrigin(session)
+  if (!origin) return { ok: false, error: 'WorkBuddy 登录来源无效' }
+  let res
+  try {
+    res = await fetch(origin + '/v2/plugin/auth/token/refresh', {
+      method: 'POST',
+      headers: {
+        'User-Agent': session.ua || WB_UA,
+        'X-Refresh-Token': auth.refreshToken,
+        'X-Auth-Refresh-Source': 'plugin',
+        'X-Domain': auth.domain || '',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: '{}',
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+    })
+  } catch (e) { return { ok: false, error: '无法连接 WorkBuddy 登录服务，请稍后重试' } }
+  if (res.status === 401 || res.status === 403) return { ok: false, expired: true, error: 'WorkBuddy 登录已过期，请重新连接 WorkBuddy' }
+  if (!res.ok) return { ok: false, error: 'WorkBuddy 登录服务暂不可用，请稍后重试' }
+  let j = null
+  try { j = JSON.parse(await res.text()) } catch (e) {}
+  const next = wbMergeAuth(auth, j && j.data)
+  if (!next || !next.accessToken) return { ok: false, error: 'WorkBuddy 授权已失效，请重新连接 WorkBuddy' }
+  return { ok: true, auth: next }
+}
+async function wbFetchSummary(session, allowRefresh, persistRefresh) {
+  let r = await wbRequest(session, 'POST', WB_SUMMARY_PATH, '{}')
+  if (!r.ok && r.expired && allowRefresh) {
+    const ref = await wbRefreshSession(session)
+    if (!ref.ok) return { ok: false, error: ref.error || r.error || '读取失败' }
+    session.auth = ref.auth
+    if (persistRefresh) {
+      try { await wbWriteStoredSession(session) } catch (e) { return { ok: false, error: 'WorkBuddy 登录续期后无法保存，请重试' } }
     }
-  } catch (e) {}
-  // 桌面端旧/明文格式：只有 accessToken 是字符串才有用（新版已加密成对象，会跳过）
-  const localCandidates = [
-    path.join(os.homedir(), '.workbuddy', 'auth', 'workbuddy-desktop.info'),
-    path.join(process.env.LOCALAPPDATA || '', 'CodeBuddyExtension', 'Data', 'Public', 'auth', 'workbuddy-desktop.info'),
-  ]
-  for (const f of localCandidates) {
+    r = await wbRequest(session, 'POST', WB_SUMMARY_PATH, '{}')
+  }
+  if (!r.ok) return { ok: false, error: r.error || '读取失败' }
+  try { return { ok: true, quota: parseWorkBuddyQuota(r.json) } } catch (e) { return { ok: false, error: String((e && e.message) || e) } }
+}
+function wbSleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)) }
+function wbLoginAlive(gen) { return wbLoginState.gen === gen && wbLoginState.phase === 'waiting' }
+function wbLoginPublic() {
+  return { ok: true, phase: wbLoginState.phase, message: wbLoginState.message, error: wbLoginState.error || '', startedAt: wbLoginState.startedAt || 0, connectedAt: wbLoginState.connectedAt || 0 }
+}
+async function wbCreateLoginRequest() {
+  let res
+  try {
+    res = await fetch(WB_LOGIN_ORIGIN + '/v2/plugin/auth/state?platform=' + encodeURIComponent(WB_LOGIN_PLATFORM), {
+      method: 'POST',
+      headers: { 'X-No-Authorization': 'true', 'X-No-User-Id': 'true', 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: '{}',
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+    })
+  } catch (e) { throw new Error('无法连接 WorkBuddy 登录服务，请检查网络') }
+  let j = null
+  try { j = JSON.parse(await res.text()) } catch (e) {}
+  if (!res.ok || !j || Number(j.code) !== 0 || !j.data) throw new Error((j && j.msg) || 'WorkBuddy 暂时无法创建登录请求，请稍后重试')
+  const state = String(j.data.state || '')
+  const link = String(j.data.authUrl || '')
+  if (!state) throw new Error('WorkBuddy 官网未返回登录标识')
+  let u = null
+  try { u = new URL(link) } catch (e) {}
+  if (!u || u.origin !== WB_LOGIN_ORIGIN || u.pathname !== '/login' || u.searchParams.get('state') !== state) throw new Error('WorkBuddy 登录地址无效')
+  return { state: state, authUrl: link }
+}
+async function wbWaitForLogin(state, gen) {
+  const pollUrl = WB_LOGIN_ORIGIN + '/v2/plugin/auth/token?state=' + encodeURIComponent(state)
+  const started = Date.now()
+  while (Date.now() - started < WB_LOGIN_TIMEOUT_MS) {
+    for (let i = 0; i < Math.ceil(WB_LOGIN_POLL_MS / 100); i++) {
+      if (!wbLoginAlive(gen)) throw new Error('已取消 WorkBuddy 登录')
+      await wbSleep(100)
+    }
+    if (!wbLoginAlive(gen)) throw new Error('已取消 WorkBuddy 登录')
+    let res
     try {
-      if (!fs.existsSync(f)) continue
-      const j = JSON.parse(fs.readFileSync(f, 'utf8'))
-      const at = j && j.auth && j.auth.accessToken
-      const uid = j && j.account && j.account.uid
-      if (typeof at === 'string' && at && uid && !j.account.isCurrentOneIdEnterprise) {
-        out.push({ slot: 'local-' + String(uid).slice(0, 24), alias: 'WorkBuddy 桌面端', kind: 'local', session: { origin: 'https://www.codebuddy.cn', auth: { accessToken: at, uid: String(uid), domain: String((j.auth && j.auth.domain) || 'www.codebuddy.cn') }, cookie: '' } })
-      }
-    } catch (e) {}
+      res = await fetch(pollUrl, {
+        method: 'GET',
+        headers: { 'X-No-Authorization': 'true', 'Accept': 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+      })
+    } catch (e) { continue }
+    let j = null
+    try { j = JSON.parse(await res.text()) } catch (e) {}
+    if (j && Number(j.code) === 11217) continue
+    if (res.status === 400 || res.status === 401 || res.status === 403) throw new Error((j && j.msg) || 'WorkBuddy 登录请求已失效，请重新连接')
+    if (!res.ok) {
+      if (res.status >= 500) continue
+      throw new Error('WorkBuddy 登录请求已失效，请重新连接')
+    }
+    if (j && j.code !== undefined && Number(j.code) !== 0) throw new Error(j.msg || 'WorkBuddy 暂时无法获取登录结果，请稍后重试')
+    const auth = wbNormAuth(j && j.data)
+    if (!auth || !auth.accessToken) throw new Error('WorkBuddy 官网登录授权为空，请重新连接')
+    return auth
+  }
+  throw new Error('WorkBuddy 登录等待超时，请重新连接')
+}
+async function wbCompleteLogin(auth, gen) {
+  const session = { origin: WB_LOGIN_ORIGIN, ua: WB_UA, cookie: '', alias: 'browser', auth: auth }
+  const r = await wbRequest(session, 'GET', '/v2/plugin/accounts')
+  if (!r.ok) throw new Error(r.error || 'WorkBuddy 官网未返回账号列表')
+  const list = r.json && r.json.data && r.json.data.accounts
+  if (!Array.isArray(list)) throw new Error('WorkBuddy 官网未返回账号列表')
+  const personal = list.filter((a) => a && String(a.enterpriseId || '').trim() === '' && a.isCurrentOneIdEnterprise !== true && a.uid !== undefined && a.uid !== null && String(a.uid))
+  let account = auth.uid ? personal.find((a) => String(a.uid) === String(auth.uid)) : null
+  if (!account) account = personal[0]
+  if (!account) throw new Error('没有找到可用的 WorkBuddy 个人账号，请在浏览器里登录个人账号')
+  session.auth.uid = String(account.uid)
+  const summary = await wbFetchSummary(session, true, false)
+  if (!summary.ok) throw new Error(summary.error || 'WorkBuddy 额度读取失败')
+  if (!wbLoginAlive(gen)) throw new Error('已取消 WorkBuddy 登录')
+  await wbWriteStoredSession(session)
+  return summary.quota
+}
+async function wbRunLogin(state, gen) {
+  try {
+    const auth = await wbWaitForLogin(state, gen)
+    if (!wbLoginAlive(gen)) return
+    await wbCompleteLogin(auth, gen)
+    if (!wbLoginAlive(gen)) return
+    wbLoginState.phase = 'connected'
+    wbLoginState.error = ''
+    wbLoginState.message = 'WorkBuddy 登录成功，登录信息已加密保存到本机'
+    wbLoginState.connectedAt = Date.now()
+    console.log('[额度] WorkBuddy 浏览器授权成功，已保存本应用的加密登录')
+  } catch (e) {
+    if (wbLoginState.gen !== gen) return
+    const msg = String((e && e.message) || e)
+    wbLoginState.phase = 'error'
+    wbLoginState.error = msg
+    wbLoginState.message = msg
+    console.log('[额度] WorkBuddy 浏览器登录未完成：' + msg)
+  }
+}
+async function workBuddyLoginStart() {
+  if (wbLoginState.phase === 'waiting' || wbLoginState.phase === 'starting') return wbLoginPublic()
+  wbLoginState.gen += 1
+  const gen = wbLoginState.gen
+  wbLoginState.phase = 'starting'
+  wbLoginState.error = ''
+  wbLoginState.message = '正在创建 WorkBuddy 登录请求…'
+  wbLoginState.startedAt = Date.now()
+  wbLoginState.connectedAt = 0
+  try {
+    const req = await wbCreateLoginRequest()
+    if (wbLoginState.gen !== gen) return wbLoginPublic()
+    try { await shell.openExternal(req.authUrl) } catch (e) { throw new Error('无法打开默认浏览器，请检查 Windows 默认应用设置') }
+    if (wbLoginState.gen !== gen) return wbLoginPublic()
+    wbLoginState.phase = 'waiting'
+    wbLoginState.message = '已打开浏览器，请在官方页面登录 WorkBuddy 个人账号并确认授权'
+    wbRunLogin(req.state, gen).catch(() => {})
+    return wbLoginPublic()
+  } catch (e) {
+    if (wbLoginState.gen === gen) {
+      wbLoginState.phase = 'error'
+      wbLoginState.error = String((e && e.message) || e)
+      wbLoginState.message = wbLoginState.error
+    }
+    return { ok: false, phase: wbLoginState.phase, message: wbLoginState.message, error: wbLoginState.error || wbLoginState.message }
+  }
+}
+function workBuddyLoginCancel() {
+  if (wbLoginState.phase === 'waiting' || wbLoginState.phase === 'starting') {
+    wbLoginState.gen += 1
+    wbLoginState.phase = 'idle'
+    wbLoginState.error = ''
+    wbLoginState.message = '已取消 WorkBuddy 登录'
+  }
+  return wbLoginPublic()
+}
+function workBuddyLogout() {
+  if (wbLoginState.phase === 'waiting' || wbLoginState.phase === 'starting') wbLoginState.gen += 1
+  wbLoginState.phase = 'idle'
+  wbLoginState.error = ''
+  wbLoginState.message = '已断开本应用的 WorkBuddy 登录'
+  wbLoginState.connectedAt = 0
+  wbClearStoredSession()
+  try { fs.unlinkSync(wbQuotaCacheFile()) } catch (e) {}
+  console.log('[额度] 已断开本应用的 WorkBuddy 登录（不影响 WorkBuddy 桌面端）')
+  return wbLoginPublic()
+}
+async function listWorkBuddySessions() {
+  const out = []
+  const stored = await wbReadStoredSession()
+  if (stored) out.push({ slot: wbSlot(stored.auth.uid), alias: stored.alias === 'browser' ? '浏览器登录' : (stored.alias || 'WorkBuddy'), kind: 'browser', session: stored })
+  // 兼容旧版 WorkBuddy 桌面端的明文登录；新版 $wbEncrypted 对象不解密、不尝试绕过。
+  if (!out.length) {
+    const localCandidates = [
+      path.join(os.homedir(), '.workbuddy', 'auth', 'workbuddy-desktop.info'),
+      path.join(process.env.LOCALAPPDATA || '', 'CodeBuddyExtension', 'Data', 'Public', 'auth', 'workbuddy-desktop.info'),
+      path.join(process.env.LOCALAPPDATA || '', 'CodeBuddyExtension', 'Data', 'Public', 'auth', 'workbuddy-desktop-ai.info'),
+    ]
+    for (const f of localCandidates) {
+      try {
+        if (!fs.existsSync(f)) continue
+        if (fs.existsSync(f + '.logged-out')) continue
+        const j = JSON.parse(fs.readFileSync(f, 'utf8'))
+        const at = j && j.auth && j.auth.accessToken
+        const uid = j && j.account && j.account.uid
+        if (typeof at === 'string' && at && uid && !j.account.isCurrentOneIdEnterprise) {
+          out.push({ slot: 'local-' + String(uid).slice(0, 24), alias: 'WorkBuddy 桌面端', kind: 'local', session: { origin: 'https://www.codebuddy.cn', ua: WB_UA, cookie: '', auth: { accessToken: at, uid: String(uid), domain: String((j.auth && j.auth.domain) || 'www.codebuddy.cn') } } })
+        }
+      } catch (e) {}
+    }
   }
   return out
 }
@@ -3760,50 +4038,33 @@ function parseWorkBuddyQuota(j) {
   }
   return { remaining, used, total, plan: String(d.SubscriptionPackageName || ''), packages }
 }
-function workBuddyQuotaFetchOne(sess) {
-  return (async () => {
-    let s
-    if (sess.kind === 'daozai') s = await dpapiUnprotectJson(sess.file)
-    else s = sess.session
-    const origin = String((s && s.origin) || 'https://www.codebuddy.cn').replace(/\/+$/, '')
-    let u
-    try { u = new URL(origin) } catch (e) { throw new Error('WorkBuddy 登录来源无效') }
-    if (u.protocol !== 'https:' || (u.hostname !== 'www.codebuddy.cn' && u.hostname !== 'www.workbuddy.cn')) throw new Error('WorkBuddy 登录来源无效')
-    const auth = (s && s.auth) || {}
-    const token = typeof auth.accessToken === 'string' ? auth.accessToken : ''
-    if (!token) throw new Error('WorkBuddy 登录已加密或不完整，请重新连接 WorkBuddy')
-    const headers = {
-      Authorization: 'Bearer ' + token,
-      'X-User-Id': String(auth.uid || ''),
-      'X-Domain': String(auth.domain || u.hostname),
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      'User-Agent': String(s.ua || 'aigc-desktop-pet/1.0'),
-    }
-    if (typeof s.cookie === 'string' && s.cookie) headers.Cookie = s.cookie
-    let res
-    try {
-      res = await fetch(origin + '/billing/meter/get-user-resource-summary', { method: 'POST', headers, body: '{}', redirect: 'error', signal: AbortSignal.timeout(12000) })
-    } catch (e) { throw new Error('无法连接 WorkBuddy 官网，请稍后重试') }
-    if (res.status === 401 || res.status === 403) throw new Error('WorkBuddy 登录已过期，请重新连接 WorkBuddy')
-    if (!res.ok) throw new Error('WorkBuddy 官网返回 ' + res.status + '，请稍后重试')
-    const text = await res.text()
-    if (text.length > 2 * 1024 * 1024) throw new Error('WorkBuddy 官网返回了无效数据')
-    let j
-    try { j = JSON.parse(text) } catch (e) { throw new Error('WorkBuddy 官网返回了无效数据') }
-    const q = parseWorkBuddyQuota(j)
-    q.source = sess.kind === 'daozai' ? '岛仔已连接 · WorkBuddy 登录' : 'WorkBuddy 桌面端登录'
+async function workBuddyQuotaFetchOne(sess) {
+  if (sess.kind === 'browser') {
+    const r = await wbFetchSummary(sess.session, true, true)
+    if (!r.ok) throw new Error(r.error || '读取失败')
+    const q = r.quota
+    q.source = '浏览器授权'
     q.at = Date.now()
     return q
-  })()
+  }
+  if (sess.kind !== 'local') throw new Error('不支持的 WorkBuddy 登录来源')
+  const s = sess.session
+  const auth = (s && s.auth) || {}
+  if (typeof auth.accessToken !== 'string' || !auth.accessToken) throw new Error('WorkBuddy 登录已加密或不完整，请连接 WorkBuddy')
+  const r = await wbRequest(s, 'POST', WB_SUMMARY_PATH, '{}')
+  if (!r.ok) throw new Error(r.error || '读取失败')
+  const q = parseWorkBuddyQuota(r.json)
+  q.source = 'WorkBuddy 桌面端登录'
+  q.at = Date.now()
+  return q
 }
 let wbQuotaInFlight = null
 function workBuddyQuotaGet() {
   if (wbQuotaInFlight) return wbQuotaInFlight
   wbQuotaInFlight = (async () => {
     try {
-      const sess = listWorkBuddySessions()
-      if (!sess.length) return { ok: false, error: '没有找到 WorkBuddy 本地登录（岛仔的 WorkBuddy 账号或 WorkBuddy 桌面端）', accounts: [] }
+      const sess = await listWorkBuddySessions()
+      if (!sess.length) return { ok: false, error: wbSessionCache.loadError || '还没有连接 WorkBuddy，请展开 WorkBuddy 卡片并点击「连接 WorkBuddy」', accounts: [] }
       const cache = readWbQuotaCache()
       if (!cache.accounts || typeof cache.accounts !== 'object') cache.accounts = {}
       const accounts = []
@@ -3828,6 +4089,10 @@ function workBuddyQuotaGet() {
   return wbQuotaInFlight
 }
 ipcMain.handle('workbuddy-quota-get', () => workBuddyQuotaGet())
+ipcMain.handle('workbuddy-login-start', () => workBuddyLoginStart())
+ipcMain.handle('workbuddy-login-status', () => wbLoginPublic())
+ipcMain.handle('workbuddy-login-cancel', () => workBuddyLoginCancel())
+ipcMain.handle('workbuddy-logout', () => workBuddyLogout())
 
 // ---------------------------------------------------------------------------
 // 额度来源选择器（宠物气泡里余额行显示哪个）
@@ -4117,6 +4382,44 @@ function dpapiTextTransform(action, input) {
       else resolve(out)
     })
     try { cp.stdin.end(String(input)) } catch (e) {}
+  })
+}
+// WorkBuddy 会话里含中文（如显示名）和较长的 JSON，不能依赖控制台默认编码。
+// 子进程边界全部走 Base64：明文先转 UTF-8 字节，解密后输出字节的 Base64，再由 Node 按 UTF-8 解码。
+// 这样同一份 DPAPI 密文不会因为系统代码页（中文 Windows 常见 GBK）而损坏。
+function dpapiUtf8Transform(action, input) {
+  return new Promise((resolve, reject) => {
+    const protect = action === 'protect'
+    const ps = protect
+      ? "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $t=[Console]::In.ReadToEnd().Trim(); $p=[Convert]::FromBase64String($t); $b=[Security.Cryptography.ProtectedData]::Protect($p,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($b))"
+      : "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $t=[Console]::In.ReadToEnd().Trim(); $b=[Convert]::FromBase64String($t); $p=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($p))"
+    const cp = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    let out = '', err = '', done = false
+    const timer = setTimeout(() => {
+      if (done) return
+      done = true
+      try { cp.kill() } catch (e) {}
+      reject(new Error('Windows 安全保存操作超时'))
+    }, 15000)
+    cp.stdout.on('data', (d) => { out += d.toString('utf8') })
+    cp.stderr.on('data', (d) => { err += d.toString('utf8') })
+    cp.on('error', (e) => {
+      if (done) return
+      done = true; clearTimeout(timer)
+      reject(e)
+    })
+    cp.on('close', (code) => {
+      if (done) return
+      done = true; clearTimeout(timer)
+      if (code !== 0) { reject(new Error('Windows 安全保存操作失败')); return }
+      const b64 = out.trim()
+      if (!b64) { reject(new Error('Windows 安全保存返回为空')); return }
+      if (protect) { resolve(b64); return }
+      try { resolve(Buffer.from(b64, 'base64').toString('utf8')) } catch (e) { reject(new Error('Windows 安全保存内容无效')) }
+    })
+    try {
+      cp.stdin.end(protect ? Buffer.from(String(input || ''), 'utf8').toString('base64') : String(input || '').trim())
+    } catch (e) {}
   })
 }
 async function readDoubaoCookie() {

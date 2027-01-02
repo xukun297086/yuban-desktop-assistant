@@ -812,7 +812,7 @@
           <div class="help-body">
             <ol>
               <li><b>DeepSeek：</b>在「设置 → 接入 API」填入你自己的 DeepSeek API Key。</li>
-              <li><b>WorkBuddy：</b>需要先安装岛仔，并在岛仔的「AI 额度」里连接 WorkBuddy；也兼容旧版 WorkBuddy 桌面端的明文登录。新版 WorkBuddy 桌面端加密的 accessToken 本程序读不了。</li>
+              <li><b>WorkBuddy：</b>展开 WorkBuddy 卡片，点击「连接 WorkBuddy」，在默认浏览器里登录你的个人账号并确认授权即可。无需安装岛仔；授权登录会话用 Windows DPAPI 加密保存在本机。也兼容旧版 WorkBuddy 桌面端明文登录（新版桌面端加密的 accessToken 不读取）。</li>
               <li><b>OpenAI（Codex）：</b>在本机登录 Codex CLI，生成 <code>%USERPROFILE%\.codex\auth.json</code>；需要能访问 chatgpt.com 的网络。登录后回到这里点刷新。</li>
               <li><b>豆包：</b>浏览器登录 www.doubao.com → F12 → Network → 任选一个请求 → 复制请求头里的整段 Cookie（必须包含 <code>sessionid</code>）→ 粘贴到本页「豆包 Cookie」→ 保存并查询。</li>
             </ol>
@@ -864,12 +864,16 @@
               <span class="qp-chevron">▾</span>
             </summary>
             <div class="quota-provider-body">
-          <p class="hint">读取岛仔已连接的 WorkBuddy 额度会话（也兼容旧版 WorkBuddy 桌面端明文登录）；剩余积分只读查询。</p>
-              <div id="wbQuotaList"><p class="hint">读取中…</p></div>
-              <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                <button class="btn ghost" id="btnWbQuotaRefresh">刷新 WorkBuddy 额度</button>
-                <span class="chip" id="wbQuotaChip">未读取</span>
-              </div></div>
+        <p class="hint">连接你自己的 WorkBuddy 个人账号查看剩余积分。点击「连接 WorkBuddy」后在默认浏览器完成官方登录，登录信息用 Windows DPAPI 加密保存在本机；无需安装岛仔。也兼容旧版 WorkBuddy 桌面端明文登录。</p>
+        <div id="wbQuotaList"><p class="hint">读取中…</p></div>
+        <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn" id="btnWbLogin">连接 WorkBuddy</button>
+          <button class="btn ghost" id="btnWbCancelLogin" style="display:none">取消登录</button>
+          <button class="btn ghost" id="btnWbLogout">断开登录</button>
+          <button class="btn ghost" id="btnWbQuotaRefresh">刷新额度</button>
+          <span class="chip" id="wbQuotaChip">未读取</span>
+        </div></div>
+        <p class="hint" id="wbLoginHint">连接后可在气泡里显示 WorkBuddy 余额；无需安装岛仔，登录信息只保存在本机。</p>
               <div class="quota-stats" id="wbUsageStats"></div>
               <div class="quota-chart-box">
                 <h3>余额曲线 <span class="hint">最近 7 天 · 本地采样</span></h3>
@@ -1508,9 +1512,11 @@ function quotaCurrentInfo(source) {
     info.loading = !!AIQ.workbuddy.loading
     if (wb && wb.accounts) {
       var pick = quotaWbAccount(wb)
-      if (pick) {
-        var a = pick.account
-        if (pick.ok) {
+    if (pick) {
+      var a = pick.account
+      var wbSrcLabel = pick.ok ? a.source : (a.cached && a.cached.source)
+      if (wbSrcLabel && String(wbSrcLabel).indexOf('浏览器') >= 0) info.sub = '浏览器授权'
+      if (pick.ok) {
           info.text = fmtCompactCredits(a.remaining)
           info.plan = a.plan || ''
           info.at = a.at
@@ -1994,6 +2000,80 @@ function renderWorkbuddyQuota(r) {
 }
 var wbqBtn = $('btnWbQuotaRefresh'); if (wbqBtn) wbqBtn.addEventListener('click', function () { try { loadWorkbuddyQuota() } catch (e) {} })
 
+// ===== WorkBuddy 独立浏览器授权（不需要岛仔） =====
+var wbLoginTimer = null
+var wbLoginUiPhase = ''
+function setWbLoginWaiting(waiting) {
+  var btn = $('btnWbLogin'); var cancel = $('btnWbCancelLogin')
+  if (btn) { btn.disabled = !!waiting; btn.textContent = waiting ? '等待浏览器授权…' : '连接 WorkBuddy' }
+  if (cancel) cancel.style.display = waiting ? '' : 'none'
+}
+function setWbLoginHint(text, bad) {
+  var h = $('wbLoginHint'); if (!h) return
+  h.textContent = text || ''
+  h.style.color = bad ? '#e0433f' : ''
+}
+function stopWbLoginPoll() { if (wbLoginTimer) { clearInterval(wbLoginTimer); wbLoginTimer = null } }
+function applyWbLoginStatus(st) {
+  st = st || {}
+  var phase = st.phase || 'idle'
+  var changed = phase !== wbLoginUiPhase
+  if (phase === 'starting' || phase === 'waiting') {
+    setWbLoginWaiting(true)
+    setWbLoginHint(st.message || '已打开浏览器，请在官方页面登录 WorkBuddy 个人账号并确认授权…')
+    if (!wbLoginTimer) wbLoginTimer = setInterval(pollWbLogin, 1200)
+  } else if (phase === 'connected') {
+    stopWbLoginPoll(); setWbLoginWaiting(false)
+    if (changed) {
+      setWbLoginHint(st.message || 'WorkBuddy 登录成功，登录信息已加密保存到本机。')
+      try { loadWorkbuddyQuota() } catch (e) {}
+    }
+  } else if (phase === 'error') {
+    stopWbLoginPoll(); setWbLoginWaiting(false)
+    setWbLoginHint(st.error || st.message || 'WorkBuddy 登录失败，请重试。', true)
+  } else {
+    stopWbLoginPoll(); setWbLoginWaiting(false)
+    if (changed) setWbLoginHint('连接后可在气泡里显示 WorkBuddy 余额；无需安装岛仔，登录信息只保存在本机。')
+  }
+  wbLoginUiPhase = phase
+}
+function pollWbLogin() {
+  if (!api || typeof api.workbuddyLoginStatus !== 'function') { stopWbLoginPoll(); return }
+  Promise.resolve(api.workbuddyLoginStatus()).then(function (st) { applyWbLoginStatus(st) }).catch(function () {})
+}
+function initWbLoginUi() {
+  if (!api || typeof api.workbuddyLoginStatus !== 'function') return
+  Promise.resolve(api.workbuddyLoginStatus()).then(function (st) { applyWbLoginStatus(st) }).catch(function () {})
+}
+if ($('btnWbLogin')) $('btnWbLogin').addEventListener('click', function () {
+  if (!api || typeof api.workbuddyLoginStart !== 'function') { setWbLoginHint('当前版本不支持 WorkBuddy 浏览器登录', true); return }
+  setWbLoginWaiting(true)
+  setWbLoginHint('正在创建 WorkBuddy 登录请求…')
+  Promise.resolve(api.workbuddyLoginStart()).then(function (r) {
+    if (r && r.ok) { applyWbLoginStatus(r) }
+    else {
+      setWbLoginWaiting(false)
+      setWbLoginHint((r && (r.error || r.message)) || '无法发起 WorkBuddy 登录', true)
+    }
+  }).catch(function (e) {
+    setWbLoginWaiting(false)
+    setWbLoginHint('无法发起 WorkBuddy 登录：' + String((e && e.message) || e), true)
+  })
+})
+if ($('btnWbCancelLogin')) $('btnWbCancelLogin').addEventListener('click', function () {
+  if (!api || typeof api.workbuddyLoginCancel !== 'function') return
+  Promise.resolve(api.workbuddyLoginCancel()).then(function (st) { wbLoginUiPhase = ''; applyWbLoginStatus(st) }).catch(function () {})
+})
+if ($('btnWbLogout')) $('btnWbLogout').addEventListener('click', function () {
+  if (!api || typeof api.workbuddyLogout !== 'function') return
+  Promise.resolve(api.workbuddyLogout()).then(function (r) {
+    wbLoginUiPhase = ''
+    applyWbLoginStatus(r || {})
+    toast('已断开本应用的 WorkBuddy 登录')
+    loadWorkbuddyQuota()
+  }).catch(function () { toast('断开 WorkBuddy 登录失败') })
+})
+
 function refreshDeepseekQuota() {
   var chip = $('deepseekQuotaChip')
   if (!api || typeof api.balanceGet !== 'function') { if (chip) setChip(chip, '当前版本不支持', 'bad'); return }
@@ -2060,9 +2140,10 @@ function loadDeepseekBalanceData() {
 }
 // ===== 余额曲线（DeepSeek 账本） =====
 function loadBalance() {
-  try { loadDeepseekBalanceData() } catch (e) {}
-  try { loadWorkbuddyQuota() } catch (e) {}
-  try { loadOpenaiQuota() } catch (e) {}
+try { loadDeepseekBalanceData() } catch (e) {}
+try { loadWorkbuddyQuota() } catch (e) {}
+try { initWbLoginUi() } catch (e) {}
+try { loadOpenaiQuota() } catch (e) {}
   try { loadDoubaoQuota() } catch (e) {}
   try { loadQuotaSource() } catch (e) {}
 }

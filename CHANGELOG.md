@@ -1,5 +1,27 @@
 # 更新记录
 
+## v0.1.2
+
+### 新增
+
+- **WorkBuddy 独立浏览器授权**：WorkBuddy 卡片新增「连接 WorkBuddy」，在系统默认浏览器打开官方登录页，登录个人账号并确认授权即可，**不再依赖岛仔**。
+- 应用自行向官网创建一次性登录请求并轮询授权结果，获取个人账号并绑定 UID，使用 refresh token 自动续期；会话用当前 Windows 用户的 DPAPI 加密保存在 `pet-data/workbuddy-session.json`。
+- 新增「取消登录」「断开登录」；断开只清除本应用保存的 WorkBuddy 会话，不影响 WorkBuddy 桌面端和其他数据。
+- 继续兼容旧版 WorkBuddy 桌面端明文登录；新版桌面端加密的 `accessToken` 不直接读取。
+
+### 修复
+
+- WorkBuddy 会话加解密改为全程 Base64/UTF-8，避免中文 Windows 控制台代码页损坏会话 JSON。
+- 额度来源摘要中，浏览器授权的 WorkBuddy 显示为「浏览器授权」。
+
+### 验证
+
+- 本机验证浏览器授权成功、重启后冷读取成功、强制让 access token 失效后自动刷新并重新加密保存、断开登录只删除本应用的会话；本机余额 1341.25 积分，气泡显示 `￥1.34k`。
+
+### 说明
+
+- 浏览器授权流程参考 MIT 开源项目 [岛仔 / xiaotang-daozai](https://github.com/Renly1994/xiaotang-daozai)，完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
 ## v0.1.1
 
 在已公开的 v0.1.0 基础上，本版聚焦 AI 额度总览、自助接入说明和换宠物后的天气卡片适配。

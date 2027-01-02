@@ -19,6 +19,16 @@
 
 > **它是什么？** 一个常驻桌面右下角的透明悬浮助手。上传一张图片就能变成自己的桌宠形象；对话接入 DeepSeek；说一句「明天下午三点提醒我开会」，它会真的写入待办，并在时间到时弹出来提醒。
 
+## 🆕 v0.1.2 更新
+
+**WorkBuddy 额度不再依赖岛仔**：WorkBuddy 卡片新增「连接 WorkBuddy」按钮，点击后会在系统默认浏览器打开官方登录页，登录你自己的个人账号并确认授权即可。
+
+- 应用自己向 WorkBuddy 官方服务创建一次性登录请求、轮询授权结果，并用 refresh token 自动续期，不需要启动或安装岛仔。
+- 登录会话用当前 Windows 用户的 DPAPI 加密保存在 `pet-data/workbuddy-session.json`；应用不读取岛仔的凭据文件，也不改写 WorkBuddy / 岛仔的客户端文件。点击「断开登录」只清除本应用保存的会话。
+- 仍兼容旧版 WorkBuddy 桌面端明文登录；新版桌面端加密的 `accessToken` 不会被程序解密，但可以通过「连接 WorkBuddy」用官方浏览器授权独立完成。
+- 本机验证：浏览器授权成功；重启应用后从加密文件冷读取成功；将 access token 强制失效后自动 refresh 并重新加密保存；断开登录只删除本应用的会话；本机 WorkBuddy 余额 1341.25 积分，气泡显示 `￥1.34k`。
+- 浏览器授权流程参考 MIT 开源项目岛仔（[Renly1994/xiaotang-daozai](https://github.com/Renly1994/xiaotang-daozai)），完整版权声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
 ## 🆕 v0.1.1 更新
 
 本次更新聚焦 **AI 额度总览、各服务的自助接入说明，以及换宠物后的天气卡片适配**。
@@ -68,7 +78,7 @@
 | **陪伴小功能** | 400 条语录池（7 个时段 + 趣味梗，可联网重建）；久坐 / 喝水 / 远眺健康提醒；音效与音量 |
 | **控制台「屿伴」** | 8 个导航页 + 4 个设置子标签；改形象、尺寸、音效、气泡开关后实时下发，与宠物端双向同步 |
 | **余额与记账** | DeepSeek 余额查询、本地记账与余额曲线（保留 90 天明细、365 天归档） |
-| **AI 额度总览（v0.1.1）** | 气泡可选择 DeepSeek / WorkBuddy / OpenAI（Codex）/ 豆包；四家卡片可展开，DeepSeek 展示本地账本曲线与明细，其余三家按本地采样累计用量；每家都有自助接入说明 |
+| **AI 额度总览（v0.1.2）** | 气泡可选择 DeepSeek / WorkBuddy / OpenAI（Codex）/ 豆包；四家卡片可展开，DeepSeek 展示本地账本曲线与明细，其余三家按本地采样累计用量；WorkBuddy 支持浏览器独立授权；每家都有自助接入说明 |
 | **安装与分发** | NSIS 安装包（91.2 MB）：系统托盘、单实例、开机自启、窗口记忆、覆盖安装保留用户数据 |
 
 ## 🎬 演示视频与截图
@@ -154,17 +164,17 @@ flowchart LR
 
 **构建目标**：Windows x64（NSIS 安装包，按当前用户安装，可修改安装目录）。
 
-> **实际测试范围（v0.1.1）**：只在一台 **Windows 11 家庭版中文版 x64、1440×852、200% 缩放**的机器上做了安装和功能实测。v0.1.0 的 AI 额度页、天气卡片和接入说明在本机做过功能测试；v0.1.1 在此基础上修改 WorkBuddy 文案、升级版本号后重新构建，已在本机覆盖安装、启动并核对关键文件。**没有在第二台电脑、Windows 10、其他 DPI、多显示器或全新用户配置上实测**，不能保证所有电脑都完全适配。通常 Windows 10/11 x64 可以安装和启动；如遇问题请在 Issues 附上系统版本、分辨率/缩放和错误信息。
+> **实际测试范围（v0.1.2）**：只在一台 **Windows 11 家庭版中文版 x64、1440×852、200% 缩放**的机器上做了安装和功能实测。v0.1.0 的 AI 额度页、天气卡片和接入说明在本机做过功能测试；v0.1.1 修改了 WorkBuddy 文案并重新构建；v0.1.2 在本机验证了 WorkBuddy 独立浏览器授权、DPAPI 加密会话重启冷读取、access token 失效后的自动刷新和断开登录，并完成了 v0.1.2 的覆盖安装与启动验证（安装版可见 WorkBuddy ￥1.34k）。**没有在第二台电脑、Windows 10、其他 DPI、多显示器或全新用户配置上实测**，不能保证所有电脑都完全适配。通常 Windows 10/11 x64 可以安装和启动；如遇问题请在 Issues 附上系统版本、分辨率/缩放和错误信息。
 
-1. 打开本仓库的 [Releases](../../releases) 页面，下载 `yuban-v0.1.1-windows-x64-setup.zip`；
-2. 解压后双击其中的 `屿伴_安装包_v0.1.1.exe`，按向导完成安装（桌面和开始菜单会出现「屿伴」快捷方式）；
+1. 打开本仓库的 [Releases](../../releases) 页面，下载 `yuban-v0.1.2-windows-x64-setup.zip`；
+2. 解压后双击其中的 `屿伴_安装包_v0.1.2.exe`，按向导完成安装（桌面和开始菜单会出现「屿伴」快捷方式）；
 3. 安装包未做代码签名，若 Windows 提示「未知发布者」，点「更多信息 → 仍要运行」即可。
 
 **首次启动**：桌宠出现在屏幕右下角，控制台自动打开。
 - 对话需要 API Key：**控制台 → 设置 → 接入 API → 填入 DeepSeek API Key**（或在桌宠齿轮 → 对话设置中填入）；Key 为本机自填，**仓库不包含任何 Key**；
 - 不配置 Key 时，本地规则（时间、天气、待办提醒等）仍可使用；
 - 天气需要**自己的**和风天气 API Host 和 API Key：用浏览器打开 `dev.qweather.com` 注册、创建项目后获取，在 **控制台 → 设置 → 接入 API → 天气** 填写；页内有「怎么接入和风天气？」逐步说明；
-- AI 额度需要用户自己在本机接入：**DeepSeek** 用自己的 API Key；**WorkBuddy** 需先安装岛仔并在岛仔「AI 额度」里连接 WorkBuddy（也兼容旧版 WorkBuddy 桌面端明文登录，**新版 WorkBuddy 桌面端加密的 accessToken 本程序读不了**）；**OpenAI（Codex）** 需本机登录 Codex CLI 且网络能访问 `chatgpt.com`；**豆包** 需从浏览器复制包含 `sessionid` 的 Cookie。控制台「余额曲线」顶部的「怎么接入这些 AI 额度？」有逐步说明；
+- AI 额度需要用户自己在本机接入：**DeepSeek** 用自己的 API Key；**WorkBuddy** 展开 WorkBuddy 卡片点击「连接 WorkBuddy」，用默认浏览器登录个人账号并确认授权即可，**无需安装岛仔**，登录会话用 Windows DPAPI 加密保存在本机并自动续期（也兼容旧版 WorkBuddy 桌面端明文登录；新版桌面端加密的 accessToken 不直接读取）；**OpenAI（Codex）** 需本机登录 Codex CLI 且网络能访问 `chatgpt.com`；**豆包** 需从浏览器复制包含 `sessionid` 的 Cookie。控制台「余额曲线」顶部的「怎么接入这些 AI 额度？」有逐步说明；
 - 复杂抠图使用百度智能云，需在对应服务开通后配置；
 - 不要在公开 Issue 里粘贴 API Key、Cookie 或带个人 API Host 的完整截图。
 
@@ -202,6 +212,7 @@ node scripts/test-parse-partial.js
 .
 ├─ README.md
 ├─ CHANGELOG.md                 版本更新记录
+├─ THIRD_PARTY_NOTICES.md       WorkBuddy 授权参考的 MIT 声明
 ├─ screenshots/                v0.1.1 发布用截图（5 张）
 ├─ code/
 │  └─ desktop/                 Electron 桌面端源码
@@ -239,7 +250,7 @@ node scripts/test-parse-partial.js
 - 评测用例规模较小（22 条），尚未与其他方案做横向对比。
 - 仅支持 Windows x64；安装包未签名；数据存本机 JSON，无云同步。
 - **适配验证有限**：只在一台 Windows 11 x64、1440×852 / 200% 缩放的机器上实测；Windows 10、第二台电脑、其他缩放/DPI、多显示器、全新用户配置和长时间运行尚未验证。
-- **WorkBuddy 依赖岛仔**：新版 WorkBuddy 桌面端使用加密的 `accessToken`，本程序无法直接读取；需要先安装岛仔并在其 AI 额度里连接 WorkBuddy。
+- **WorkBuddy 登录方式**：通过「连接 WorkBuddy」在系统浏览器完成官方授权，不再依赖岛仔。新版 WorkBuddy 桌面端使用加密的 `accessToken`，本程序不会解密；旧版桌面端明文登录仍兼容。官方登录页或额度接口如果调整，可能需要更新应用。
 - **自定义角色不随包分发**：截图中的「龙」「兔子」来自作者本机的图库，安装包只带默认形象和内置素材；请在桌宠里导入自己的图片。
 - **AI 额度历史是本地采样**：WorkBuddy / OpenAI / 豆包首次使用时没有服务端历史曲线，累计从本版本开始；界面标明「本地」。
 - **无自动更新**：新版需要在 GitHub Releases 手动下载并覆盖安装；用户数据在 `%APPDATA%\aigc-desktop-pet`，默认保留。
@@ -248,6 +259,7 @@ node scripts/test-parse-partial.js
 
 - 毕业设计作品：**徐坤** · 河北工业职业技术大学 人工智能学院 · 软件工程技术（本科）
 - 桌面挂件基于第三方组件 `dsh-whale-widget` 本地定制，其版权归原作者所有；项目在其外层用注入脚本扩展能力。
+- WorkBuddy 浏览器授权流程参考 MIT 开源项目 [岛仔 / xiaotang-daozai](https://github.com/Renly1994/xiaotang-daozai)，声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 感谢 DeepSeek、和风天气、百度智能云提供的 API，以及开源社区。
 
 本项目用于学习、交流与毕业设计展示；第三方组件与服务的权利归各自权利人所有。

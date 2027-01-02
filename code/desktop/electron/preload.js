@@ -123,8 +123,12 @@ contextBridge.exposeInMainWorld('petAPI', {
   balanceState: () => ipcRenderer.invoke('balance-state'),
   // 按天聚合的用量历史（控制台余额曲线用）
   balanceHistory: () => ipcRenderer.invoke('balance-history'),
-  // 2027-01-02：按岛仔方法读本机 WorkBuddy 登录的额度（只读）
+  // WorkBuddy 独立浏览器授权 + 本机明文登录读取额度（凭据只在主进程）
   workbuddyQuotaGet: () => ipcRenderer.invoke('workbuddy-quota-get'),
+  workbuddyLoginStart: () => ipcRenderer.invoke('workbuddy-login-start'),
+  workbuddyLoginStatus: () => ipcRenderer.invoke('workbuddy-login-status'),
+  workbuddyLoginCancel: () => ipcRenderer.invoke('workbuddy-login-cancel'),
+  workbuddyLogout: () => ipcRenderer.invoke('workbuddy-logout'),
   // 2027-01-02：额度来源选择器 + OpenAI(Codex)/豆包 额度
   quotaSourceGet: () => ipcRenderer.invoke('quota-source-get'),
   quotaSourceSet: (source) => ipcRenderer.invoke('quota-source-set', String(source || 'deepseek')),
