@@ -109,15 +109,19 @@ const html = ctx.webServer.getTappedIndexHtml(INDEX_HTML.replace('__INIT_SCALE__
   try {
     const bridgePath = path.join(__dirname, 'bridge.js')
     const bridgeSrc = fs.readFileSync(bridgePath, 'utf8')
+    // 开发实时预览：PET_HOT=1 时每请求重新读 bridge.js（保存后重载页面即生效，不用重启服务）
+    const bridgeHot = process.env.PET_HOT === '1'
     ctx.webServer.register({
       kind: 'exact',
       path: '/dsh-whale/bridge.js',
       handler: (req, res) => {
+        let src = bridgeSrc
+        if (bridgeHot) { try { src = fs.readFileSync(bridgePath, 'utf8') } catch (e) {} }
         res.writeHead(200, {
           'Content-Type': 'application/javascript; charset=utf-8',
           'Cache-Control': 'no-store',
         })
-        res.end(bridgeSrc)
+        res.end(src)
       },
     })
     ctx.webServer.tapIndex((html) => {

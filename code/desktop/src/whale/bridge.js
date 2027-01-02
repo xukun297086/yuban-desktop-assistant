@@ -578,10 +578,25 @@
     // 数字流光：与挂件 .dshwv-amount / 「开始对话」同一套（background-clip:text + 移动 background-position）
     // 字号 = 行的 1em（行本身是固定的 24px）：语录无论多长，￥ 都保持 24px 不变 ✓
     '.pb-bal-num{display:block;font-size:1em;font-weight:700;line-height:1.05;letter-spacing:.01em;font-variant-numeric:tabular-nums;background-image:linear-gradient(100deg,#203170 0%,#203170 38%,#8ea6e8 50%,#203170 62%,#203170 100%);background-size:260% 100%;background-repeat:repeat;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:pet-num-shimmer 2.4s linear infinite}',
+    // 2027-01-02 用户：余额前的 ￥ 常驻（DeepSeek / WorkBuddy），符号本身再粗一点；
+    // 用 ::before 单独画，数字的流光和币种隐藏都由这行决定，不影响数字滚动。
+    '.pet-bubble-balance.pet-bal-money .pb-bal-num::before{content:"￥";font-weight:900;color:#203170;-webkit-text-fill-color:#203170;margin-right:.12em;-webkit-text-stroke:.35px #203170}',
     // 手动刷新反馈：数字闪一下（最长 0.5s，失败也不报错；这一行没有金币/钱图案 ✓）
     '.pb-bal-loading .pb-bal-num{animation:pet-num-shimmer 2.4s linear infinite,pb-bal-blink .5s ease-in-out 2}',
     '@keyframes pb-bal-blink{0%,100%{opacity:1}50%{opacity:.45}}',
     '@media (prefers-reduced-motion: reduce){.pb-bal-num{animation:none;background-image:none;color:#203170;-webkit-text-fill-color:#203170}.pb-bal-loading .pb-bal-num{animation:none}}',
+    // ===== 2027-01-02 气泡首页固定排版（用户要求）=====
+    // 上：余额（24px 固定行）；中：语录固定槽（宽 520u / 高 100u，字号由 fitGreetInSlot 按槽宽自动缩）；
+    // 下：便签/待办胶囊 + 开始对话（固定内容，不再随语录长度跑）。只在「普通首页」生效；
+    // 待办提醒 / 报错提示（pet-bubble-hold）仍走原来的整层自适应，不套这个槽。
+    'body.pet-bubble-default:not(.pet-bubble-todo-only):not(.pet-bubble-hold):not(.pet-bubble-remind-mode):not(.pet-bubble-step2) .pet-bubble-body{display:flex;flex-direction:column;align-items:center}',
+    'body.pet-bubble-default:not(.pet-bubble-todo-only):not(.pet-bubble-hold):not(.pet-bubble-remind-mode):not(.pet-bubble-step2) .pet-bubble-balance{order:1;margin:0 auto 0}',
+    'body.pet-bubble-default:not(.pet-bubble-todo-only):not(.pet-bubble-hold):not(.pet-bubble-remind-mode):not(.pet-bubble-step2) .pet-bubble-body .pb-greet{order:2;width:calc(var(--dshw-u) * 520);height:calc(var(--dshw-u) * 100);display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:calc(var(--dshw-u) * 90);line-height:1.05;margin:0 auto}',
+    'body.pet-bubble-default:not(.pet-bubble-todo-only):not(.pet-bubble-hold):not(.pet-bubble-remind-mode):not(.pet-bubble-step2) .pet-bubble-actions{order:3;margin-top:calc(var(--dshw-u) * 4)}',
+    // ===== 2027-01-02 文件夹存入提示：只显示一句文字，不用首页的余额/按钮/开始对话 =====
+    'body.pet-folder-notice .pet-bubble-body .pet-bubble-balance,body.pet-folder-notice .pet-bubble-body .pet-bubble-actions,body.pet-folder-notice .pet-chat-entry,body.pet-folder-notice .pet-bubble-body .pb-long{display:none!important}',
+    'body.pet-folder-notice .pet-bubble-body{display:block}',
+    'body.pet-folder-notice .pet-bubble-body .pb-greet{width:calc(var(--dshw-u) * 600);height:calc(var(--dshw-u) * 100);display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:calc(var(--dshw-u) * 90);line-height:1.05;margin:0 auto}',
     // 余额校正卡片（复用 .pet-rbg-overlay/.pet-rbg-card，翻转/穿透/卡片定位全部沿用现有逻辑）
     '.pet-bal-card{width:min(360px,92vw)}',
     '.pet-bal-line{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:#3f5aa6}',
@@ -1498,6 +1513,60 @@ window.petAPI.on('widget-cfg', function (payload) { applyWidgetCfg(payload) })
 }
 setTimeout(function () { try { applySavedWidgetCfg() } catch (e) {} }, 1500)
 
+// ===== 2027-01-02：把桌面文件夹拖到宠物身上 → 存进便签专属文件夹 =====
+;(function initFolderDropTarget() {
+  var dragDepth = 0
+  function hasFiles(e) {
+    try { return !!(e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) } catch (err) { return false }
+  }
+  function pathsOf(e) {
+    var out = []
+    try {
+      var files = (e.dataTransfer && e.dataTransfer.files) || []
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i]
+        var p = ''
+        try { if (window.petAPI && typeof window.petAPI.getPathForFile === 'function') p = window.petAPI.getPathForFile(f) || '' } catch (err) {}
+        if (!p && f && f.path) p = f.path
+        if (p) out.push(p)
+      }
+    } catch (err) {}
+    return out
+  }
+  function clearDrop() { dragDepth = 0; try { document.body.classList.remove('pet-folder-drop') } catch (e) {} }
+  window.addEventListener('dragenter', function (e) {
+    if (!hasFiles(e) || !isWhaleBody(e)) return
+    e.preventDefault()
+    dragDepth++
+    try { document.body.classList.add('pet-folder-drop') } catch (err) {}
+  }, true)
+  window.addEventListener('dragover', function (e) {
+    if (!hasFiles(e) || !isWhaleBody(e)) return
+    e.preventDefault()
+    try { e.dataTransfer.dropEffect = 'move' } catch (err) {}
+    try { setAutoClickThrough(false) } catch (err) {}
+  }, true)
+  window.addEventListener('dragleave', function (e) {
+    if (!hasFiles(e)) return
+    dragDepth = Math.max(0, dragDepth - 1)
+    if (!dragDepth) try { document.body.classList.remove('pet-folder-drop') } catch (err) {}
+  }, true)
+  window.addEventListener('drop', function (e) {
+    if (!hasFiles(e) || !isWhaleBody(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    clearDrop()
+    var paths = pathsOf(e)
+    if (!paths.length) { showFolderNotice('我没拿到文件夹的路径，再拖一次试试？'); return }
+    if (!window.petAPI || typeof window.petAPI.notesSaveDroppedFolders !== 'function') { showFolderNotice('当前环境不支持存文件夹，去安装版试试～'); return }
+    window.petAPI.notesSaveDroppedFolders(paths).then(function (res) {
+      if (res && res.saved && res.saved.length) showFolderNotice(pickFolderSavedNotice(res.saved.length))
+      else if (res && res.ignored && res.ignored.length) showFolderNotice('我只收文件夹哦，散装的文件放回桌面吧～')
+      else showFolderNotice('这个文件夹没搬成，可能开着或被占用了，关掉再试？')
+    }).catch(function () { showFolderNotice('文件夹没搬成，再试一次吧～') })
+  }, true)
+})()
+
 function openNotesCard(opts) {
     var old = document.querySelector('.pet-rbg-overlay')
     if (old) old.remove()
@@ -1875,12 +1944,13 @@ function openNotesCard(opts) {
       if (!arr.length) {
         var em = document.createElement('div')
         em.className = 'pet-note-empty'
-        em.textContent = tab === 'todo' ? '暂无待办，点右上角 + 添加' : '暂无便签，点右上角 + 记录'
+        em.textContent = tab === 'todo' ? '暂无待办，点右上角 + 添加' : '暂无便签，点右上角 + 记录；把文件夹拖到桌宠身上也会自动收进便签'
         listWrap.appendChild(em)
         return
       }
       arr.forEach(function (n) {
         var todo = isTodoOf(n)
+        var isFolder = n.kind === 'folder'   // 2027-01-02 文件夹便签
         var item = document.createElement('div')
         item.className = 'pet-note-item' + (todo ? ' todo' : '') + (n.done ? ' done' : '')
         if (todo) {
@@ -1893,7 +1963,15 @@ function openNotesCard(opts) {
         body.className = 'pet-note-body'
         var txt = document.createElement('div')
         txt.className = 'pet-note-text'
-        txt.textContent = n.text
+        if (isFolder) {
+          txt.textContent = '📁 ' + (n.folderName || '文件夹')
+          var desc = document.createElement('div')
+          desc.style.cssText = 'margin-top:2px;font-size:12px;color:#6b7ba6;font-weight:400;white-space:normal;word-break:break-word;'
+          desc.textContent = n.text ? n.text : '还没写说明（控制台 → 便签待办 里可以编辑）'
+          txt.appendChild(desc)
+        } else {
+          txt.textContent = n.text
+        }
         var meta = document.createElement('div')
         meta.className = 'pet-note-meta'
         var left = document.createElement('span')
@@ -1903,7 +1981,7 @@ function openNotesCard(opts) {
           left.textContent = (todo ? '提醒：' : '') + fmtDue(n.dueAt) + ' · ' + repeatText(n) +
             (n.done ? '（已完成）' : (late ? (n.remindedAt ? '（已提醒）' : '（已到点）') : ''))
         } else {
-          left.textContent = fmt(n.createdAt)
+          left.textContent = (isFolder ? '文件夹 · ' : '') + fmt(n.createdAt)
         }
         var acts = document.createElement('span')
         acts.className = 'pet-note-acts'
@@ -1911,7 +1989,7 @@ function openNotesCard(opts) {
         del.className = 'pet-note-del'
         del.type = 'button'
         del.textContent = '✕'
-        del.title = '删除（会再确认一次）'
+        del.title = isFolder ? '删除便签和实体文件夹（不可恢复）' : '删除（会再确认一次）'
         // 二次确认：便签/待办删掉就没了，而 ✕ 紧挨着"完成"，很容易点错。
         // 做法是原地换成「删除 / 取消」两个不同位置的小按钮——比弹窗轻，
         // 也不会像"再点一次同一个按钮"那样被连点两下直接确认掉。
@@ -1947,6 +2025,20 @@ function openNotesCard(opts) {
           askTimer = setTimeout(backToX, 5000)   // 5 秒没决定就还原，不一直停在确认态
         })
         acts.appendChild(del)
+        if (isFolder) {
+          var openF = document.createElement('button')
+          openF.className = 'pet-note-open'
+          openF.type = 'button'
+          openF.textContent = '打开'
+          openF.title = '打开这个文件夹'
+          openF.style.cssText = 'border:none;background:transparent;color:#4a7cd6;font-size:11px;cursor:pointer;padding:0 4px;text-decoration:underline'
+          openF.addEventListener('click', function (ev) {
+            ev.preventDefault(); ev.stopPropagation()
+            if (!api || typeof api.notesOpenFolder !== 'function') return
+            api.notesOpenFolder(n.folderPath).then(function (r) { if (r && r.ok === false) setStatus('打开失败：' + (r.error || ''), true) }).catch(function () {})
+          })
+          acts.appendChild(openF)
+        }
         meta.appendChild(left); meta.appendChild(acts)
         body.appendChild(txt); body.appendChild(meta)
         item.appendChild(body)
@@ -2042,6 +2134,22 @@ function openNotesCard(opts) {
       save(next, n.done ? '已恢复待办' : '已完成')
     }
     function removeNote(id) {
+      var hit = null
+      for (var i = 0; i < notes.length; i++) if (notes[i].id === id) hit = notes[i]
+      if (hit && hit.kind === 'folder') {
+        // 2027-01-02 用户：文件夹便签的删除 = 便签记录 + 专属文件夹里的实体文件夹一起删
+        if (!api || typeof api.notesDeleteFolder !== 'function') { setStatus('当前版本不支持删除文件夹', true); return }
+        api.notesDeleteFolder(id).then(function (r) {
+          if (r && r.ok) {
+            notes = notes.filter(function (n) { return n.id !== id })
+            render()
+            setStatus('便签和文件夹已删除')
+          } else {
+            setStatus('删除失败：' + ((r && r.error) || ''), true)
+          }
+        }).catch(function () { setStatus('删除失败', true) })
+        return
+      }
       save(notes.filter(function (n) { return n.id !== id }), '已删除')
     }
 
@@ -2084,7 +2192,7 @@ function openNotesCard(opts) {
     api.notesList().then(function (res) {
       notes = (res && res.doc && res.doc.notes) || []
       filePath = (res && res.file) || ''
-      if (filePath) pathEl.textContent = '存储位置：' + filePath
+      if (filePath) pathEl.textContent = '存储位置：' + filePath + ((res && res.foldersDir) ? (' ｜ 专属文件夹：' + res.foldersDir) : '')
       render()
       setStatus(notes.length ? ('本机共 ' + notes.length + ' 条记录') : '')
     }).catch(function (err) {
@@ -4401,6 +4509,7 @@ function clampMenuIntoView() {
   }
 
   function sayBubble(text) {
+  try { document.body.classList.remove('pet-folder-notice') } catch (e) {}
     // ① 先把要说的内容"钉"进气泡正文。
     //    这里原来只弹气泡、完全没使用 text 参数 —— 于是"抠图失败：xx""凭证已过期"这类提示
     //    一次都没显示过，用户看到的永远是一句随机问候，感觉就是"点了没反应"。
@@ -4425,6 +4534,49 @@ function clampMenuIntoView() {
     // ② 再让挂件把气泡弹出来（模拟点击；位置按命中判定试出来）
     openBubbleReliably()
   }
+
+// ===== 2027-01-02 文件夹存入便签后的气泡提示（固定语句循环，语气调皮） =====
+var FOLDER_SAVED_NOTICES = [
+  '文件夹收好啦，便签见～',
+  '收进便签啦，放心～',
+  '便签里多了个文件夹～',
+  '文件夹在便签里安家啦！',
+  '收纳完成，便签见～',
+  '拖得真准，便签已收～',
+  '文件夹已入库，便签见！',
+  '又帮你收进便签啦～',
+  '这个文件夹，便签收下了～',
+  '搞定！便签里见～',
+  '便签喜提文件夹一只～',
+  '文件夹已存进便签，夸我！',
+]
+var folderNoticeSeq = 0
+function pickFolderSavedNotice(count) {
+  if (count > 1) return '收了 ' + count + ' 个，便签见～'
+  var msg = FOLDER_SAVED_NOTICES[folderNoticeSeq % FOLDER_SAVED_NOTICES.length]
+  folderNoticeSeq++
+  return msg
+}
+// 专用气泡提示：钉住一条（bubbleHold 同 sayBubble），8 秒后回到语录池
+function showFolderNotice(text) {
+  var msg = String(text == null ? '' : text).trim()
+  if (!msg) return
+  try {
+    bubbleHold = { greet: msg }
+    try { document.body.classList.add('pet-folder-notice') } catch (e) {}
+    injectBubbleBody()
+    forceBubbleState('default')
+    renderBubbleBody(bubbleHold)
+    if (bubbleHoldTimer) clearTimeout(bubbleHoldTimer)
+    bubbleHoldTimer = setTimeout(function () {
+      bubbleHold = null
+      bubbleHoldTimer = null
+      try { document.body.classList.remove('pet-folder-notice') } catch (e) {}
+      try { if (bubbleStateLast === 'default') renderBubbleFirstStep() } catch (e) {}
+    }, 8000)
+  } catch (e) { console.warn('[文件夹] 提示渲染失败：', e) }
+  try { openBubbleReliably() } catch (e) {}
+}
 
   function setPetImage(src) {
   try { [120, 400, 900].forEach(function (d) { setTimeout(function(){ clampMenuIntoView(); placeMenuButton() }, d) }) } catch (e) {}
@@ -5181,10 +5333,10 @@ function clampMenuIntoView() {
   function buildWeatherHtml(w) {
     if (!w || !w.ok) {
       // 未配置 / Key 过期：给一个「去配置」的入口（启动播报就在这里提示）
-      if (w && w.needConfig) {
-        return '<div class="wt-err">⚠️ ' + esc(w.error || '天气还没配置') + '</div>' +
-          '<div class="wt-tip">API Key 保存 <b>7 天</b>后需要重新填写一次。<br>点下面的按钮填好即可继续播报。</div>' +
-          '<div class="wt-foot"><span class="wt-go">去配置 API Key</span></div>'
+    if (w && w.needConfig) {
+      return '<div class="wt-err">⚠️ ' + esc(w.error || '天气还没配置') + '</div>' +
+        '<div class="wt-tip">需要接入你自己的<b>和风天气 API Host / Key</b>。<br>API Key 保存后按有效期使用，到期后需要重新填写。</div>' +
+        '<div class="wt-foot"><span class="wt-go">去接入和风天气</span></div>'
       }
       return '<div class="wt-err">天气获取失败：' + esc((w && w.error) || '未知错误') + '</div>' +
         '<div class="wt-foot">点击关闭</div>'
@@ -5229,32 +5381,76 @@ function clampMenuIntoView() {
     return h
   }
 
-  // 通用：把气泡定位到桌宠上方，且尺寸与宠物大小关联
-  //   气泡宽度 ≈ 宠物宽 × 1.25（限制 180~280px）；CSS 用 em 布局，故按 fontSize 缩放
-  function placeBubbleAbovePet(el, emWidth) {
-    var vw = window.innerWidth || 1
-    var vh = window.innerHeight || 1
-    var img = currentPetImg()
-    var rect = img ? img.getBoundingClientRect() : null
-    var petW = rect ? rect.width : 0
-    var em = emWidth || 18
-    var targetW = petW > 0 ? Math.max(180, Math.min(280, petW * 1.25)) : 220
-    el.style.fontSize = (targetW / em).toFixed(2) + 'px'
-    var w1 = el.offsetWidth
-    var h1 = el.offsetHeight
-    // 【用户规则（天气卡片专用）】卡片与宠物的**外侧边**对齐：
-    //   未翻转（宠物在屏幕右侧）→ 卡片【右边缘】= 宠物【右边缘】 ✓
-    //   已翻转（宠物在屏幕左侧）→ 卡片【左边缘】= 宠物【左边缘】 ✓
-    // 【天气卡片布局反转】按用户要求：**宠物在左侧（翻转态，petFlip=true）时**用反转后的布局 ✓
-    // （之前把条件写成了 !petFlip = 改的是右侧 ✗，用户："改左侧你改什么右侧"）
-    try { el.classList.toggle('pet-wt-flip', petFlip) } catch (e) {}
-    var left = rect ? (petFlip ? rect.left : (rect.right - w1)) : (vw - w1) / 2
-    var top = rect ? (rect.top - h1 - 6) : (vh - h1 - 20)
-    left = Math.max(6, Math.min(left, vw - w1 - 6))
-    top = Math.max(6, Math.min(top, vh - h1 - 6))
-    el.style.left = Math.round(left) + 'px'
-    el.style.top = Math.round(top) + 'px'
+// 通用：把气泡定位到桌宠上方，且尺寸与宠物大小关联
+//   气泡宽度 ≈ 宠物宽 × 1.25（限制 180~280px）；CSS 用 em 布局，故按 fontSize 缩放
+function currentPetVisibleRect() {
+  var img = currentPetImg()
+  if (!img) return null
+  var r = img.getBoundingClientRect()
+  if (!r || r.width <= 0 || r.height <= 0) return null
+  // 2027-01-02：自定义宠物图片四周可能有透明留白。天气卡片要贴「看得见的宠物」，
+  // 不能贴图片框（否则不同宠物会把卡片推到屏幕外 / 留白过大）。复用已有的 alpha 裁边缓存。
+  var trim = petAlphaTrim(img)
+  if (!trim) return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+  var flipped = !!petFlip
+  var l = flipped ? (1 - trim.r) : trim.l
+  var rr = flipped ? (1 - trim.l) : trim.r
+  return {
+    left: r.left + r.width * l,
+    top: r.top + r.height * trim.t,
+    right: r.left + r.width * rr,
+    bottom: r.top + r.height * trim.b,
+    width: r.width * (rr - l),
+    height: r.height * (trim.b - trim.t),
   }
+}
+function placeBubbleAbovePet(el, emWidth) {
+  var vw = window.innerWidth || 1
+  var vh = window.innerHeight || 1
+  var img = currentPetImg()
+  var rect = img ? img.getBoundingClientRect() : null
+  var vis = currentPetVisibleRect()
+  var box = vis || rect
+  var petW = box ? box.width : 0
+  var em = emWidth || 18
+  // 可视屏幕区域（窗口可能有一部分在屏幕外；只对齐到真正看得见的桌面工作区）
+  var sc = window.screen || {}
+  var availL = (typeof sc.availLeft === 'number') ? sc.availLeft : 0
+  var availT = (typeof sc.availTop === 'number') ? sc.availTop : 0
+  var availR = availL + (sc.availWidth || sc.width || vw)
+  var availB = availT + (sc.availHeight || sc.height || vh)
+  var wx = window.screenX || 0
+  var wy = window.screenY || 0
+  var areaL = Math.max(0, availL - wx), areaT = Math.max(0, availT - wy)
+  var areaR = Math.min(vw, availR - wx), areaB = Math.min(vh, availB - wy)
+  if (!(areaR > areaL)) { areaL = 0; areaR = vw }
+  if (!(areaB > areaT)) { areaT = 0; areaB = vh }
+  var margin = 6
+  var targetW = petW > 0 ? Math.max(180, Math.min(280, petW * 1.25)) : 220
+  var fitW = areaR - areaL - margin * 2
+  if (fitW > 0 && targetW > fitW) targetW = fitW
+  el.style.fontSize = (Math.max(1, targetW) / em).toFixed(2) + 'px'
+  var w1 = el.offsetWidth
+  var h1 = el.offsetHeight
+// 【用户规则（天气卡片专用）】卡片与宠物的**外侧边**对齐：
+//   未翻转（宠物在屏幕右侧）→ 卡片【右边缘】= 宠物【右边缘】 ✓
+//   已翻转（宠物在屏幕左侧）→ 卡片【左边缘】= 宠物【左边缘】 ✓
+// 【天气卡片布局反转】按用户要求：**宠物在左侧（翻转态，petFlip=true）时**用反转后的布局 ✓
+// （之前把条件写成了 !petFlip = 改的是右侧 ✗，用户："改左侧你改什么右侧"）
+try { el.classList.toggle('pet-wt-flip', petFlip) } catch (e) {}
+  // 用可见像素边缘，而不是图片框（自定义宠物有透明留白）
+  var left = box ? (petFlip ? box.left : (box.right - w1)) : (vw - w1) / 2
+  var top = box ? (box.top - h1 - margin) : (vh - h1 - 20)
+  // 卡片必须完整落在屏幕可见区域内；窗口被屏幕裁掉一部分时也要能看见
+  var minLeft = areaL + margin
+  var maxLeft = Math.max(minLeft, areaR - w1 - margin)
+  var minTop = areaT + margin
+  var maxTop = Math.max(minTop, areaB - h1 - margin)
+  left = Math.max(minLeft, Math.min(left, maxLeft))
+  top = Math.max(minTop, Math.min(top, maxTop))
+  el.style.left = Math.round(left) + 'px'
+  el.style.top = Math.round(top) + 'px'
+}
 
   // =====================================================================
   // 对话气泡 + 意图路由（为将来接 AI 预留）
@@ -7035,6 +7231,17 @@ function clampMenuIntoView() {
       // ④ 池中未用过的梗（励志正向）
       var mText = quotesDrawByLen(quotesPickable(slots.meme || []), force, '梗槽')
       if (mText) return quotesCommit(mText, 'meme', 'meme', pool, force)
+      // ⑤′ 2027-01-02 用户反馈「怎么只有那几句」：24h 去重把候选全用过后，
+      //     不再直接掉到只有 4 句的 buildBubbleLine 兜底文案；从本时段 5~8 字库里
+      //     取「最久没说过」的那一条（仍来自语录库，照常记 usedAt）。
+      try {
+        var loopList = quotesPickableForSlot(slots[slotKey] || [], slotKey, minutes)
+        var loopText = quotesDraw(quotesNarrowByLen(loopList).list, true)
+        if (loopText) {
+          console.log('[语录] 本轮候选 24h 内都用过 → 取最久没说过的一句（仍来自语录库）')
+          return quotesCommit(loopText, '时段(循环)', slotKey, pool, true)
+        }
+      } catch (e2) {}
       // ⑤ 抽不到合适条目 → 交给调用方用原有问候/鼓励（兜底 ✓）
       console.log('[语录] 池子里没有可用条目（都还在 24h 去重窗口内），回退原有文案 ✓')
       return null
@@ -7258,9 +7465,13 @@ function clampMenuIntoView() {
     value: null, shown: null, currency: 'CNY', day: '',
     todayUsage: null, review: false, reviewCredit: 0, revision: '',
     cached: false, lastAt: 0, lastError: '', source: '', sourceLabel: '',
+    displaySource: 'deepseek',
   }
+  var quotaDisp = null
+  var quotaDispError = ''
   var balRaf = null
   var balTimer = null
+  var balSeq = 0                  // 每次来源请求递增：只接受最后一次请求的结果
   var pendingPetClick = null      // 点宠物的"纯点击"记录（finishDrag 写入，本模块消费）
   var petDownBubbleOpen = false   // 按下宠物那一刻气泡是否已开（决定"打开"还是"刷新"）
 
@@ -7292,11 +7503,11 @@ function clampMenuIntoView() {
     var row = body.querySelector('.pet-bubble-balance')
     if (row) return row
     row = document.createElement('div')
-    row.className = 'pet-bubble-balance'
+    row.className = 'pet-bubble-balance pet-bal-money'
     row.title = 'DeepSeek 余额'
     // 用户 2026-10-28 更正：这一行**只显示「￥ + 数字」**（大号、加粗、单独一行）。
     // 不要「余额」二字 ✗、不要 💰/钱图案 ✗、不要半角 ¥（用全角 ￥ ✓）；数字保留两位小数。
-    row.innerHTML = '<span class="pb-bal-num">￥ --</span>'
+    row.innerHTML = '<span class="pb-bal-num">--</span>'
     // 纯展示：左键不刷新、不推进气泡分段（用户 2026-10-28 确认）；只把事件留在本行
     row.addEventListener('click', function (e) { e.stopPropagation() })
     row.addEventListener('contextmenu', function (e) {
@@ -7321,31 +7532,97 @@ function clampMenuIntoView() {
       var eased = 1 - Math.pow(1 - t, 3)
       var v = from + (to - from) * eased
       bal.shown = v
-      num.textContent = '￥ ' + balMoney(v)
+      num.textContent = balMoney(v)
       if (window.__balAnimLog) console.log('[余额动画] t=' + t.toFixed(2) + ' 显示 ¥' + balMoney(v))
       if (t < 1) balRaf = requestAnimationFrame(step)
       else {
         balRaf = null
         bal.shown = to
-        num.textContent = '￥ ' + balMoney(to)
+        num.textContent = balMoney(to)
         try { requestAnimationFrame(fitBubbleText) } catch (e) {}
       }
     }
     balRaf = requestAnimationFrame(step)
   }
-  function applyBalanceRow(animate) {
+  // ===== 2027-01-02 气泡余额显示来源：非 DeepSeek 时走主进程 quota-display-get =====
+  function applyQuotaDisplayRow() {
     var row = ensureBalanceRow()
     if (!row) return
+    var num = row.querySelector('.pb-bal-num')
+    if (!num) return
+    row.classList.toggle('pet-bal-money', bal.displaySource === 'workbuddy')
+    var d = quotaDisp
+    if (d && d.ok) {
+      num.textContent = d.text || '--'
+      row.title = (d.title || ((d.name || '') + ' ' + (d.detail || ''))) + (d.stale ? '（上次缓存）' : '')
+    } else if (!d && bal.loading) {
+      var qNames = { workbuddy: 'WorkBuddy', doubao: '豆包', openai: 'OpenAI（Codex）' }
+      num.textContent = '…'
+      row.title = (qNames[bal.displaySource] || '额度') + ' 读取中…'
+    } else {
+      num.textContent = '--'
+      row.title = ((d && (d.name || d.source)) ? (d.name || d.source) + '：' : '') + ((d && d.error) || quotaDispError || '读取中…')
+    }
+    var cache = row.querySelector('.pb-bal-cache'), review = row.querySelector('.pb-bal-review')
+    if (cache) cache.style.display = 'none'
+    if (review) review.style.display = 'none'
+    row.classList.toggle('pb-bal-loading', !!bal.loading)
+    try { requestAnimationFrame(fitBubbleText) } catch (e) {}
+  }
+  function refreshQuotaDisplay(opts) {
+    opts = opts || {}
+    if (!window.petAPI || typeof window.petAPI.quotaDisplayGet !== 'function') {
+      quotaDispError = '当前环境没有额度 IPC'
+      return Promise.resolve(null)
+    }
+    var seq = ++balSeq
+    var reqSource = bal.displaySource
+    bal.loading = true
+    var row = ensureBalanceRow()
+    if (row) row.classList.add('pb-bal-loading')
+    var startedAt = Date.now()
+    var tag = opts.manual ? '手动刷新' : (opts.why || '自动刷新')
+    console.log('[' + balClock() + '] [额度] ' + tag + ' → 来源 ' + (bal.displaySource || '?'))
+    return window.petAPI.quotaDisplayGet().then(function (res) {
+      if (seq !== balSeq || bal.displaySource !== reqSource) {
+        console.log('[' + balClock() + '] [额度] ' + tag + ' 结果已过期（来源已切换），忽略')
+        return res
+      }
+      bal.loading = false
+      quotaDisp = res || null
+      quotaDispError = (res && res.ok) ? '' : ((res && res.error) || '读取失败')
+      if (row) finishBalanceLoading(row, startedAt)
+      console.log('[' + balClock() + '] [额度] ' + tag + ' ' + ((res && res.ok) ? '✓ ' + (res.text || '') : '✗ ' + quotaDispError))
+      if (bubbleIsOpen()) applyQuotaDisplayRow()
+      return res
+    }).catch(function (err) {
+      if (seq !== balSeq || bal.displaySource !== reqSource) {
+        console.log('[' + balClock() + '] [额度] ' + tag + ' 结果已过期（来源已切换），忽略')
+        return null
+      }
+      bal.loading = false
+      quotaDispError = 'IPC 异常：' + String((err && err.message) || err).slice(0, 120)
+      if (row) finishBalanceLoading(row, startedAt)
+      console.log('[' + balClock() + '] [额度] ' + tag + ' ✗ ' + quotaDispError)
+      if (bubbleIsOpen()) applyQuotaDisplayRow()
+      return null
+    })
+  }
+  function applyBalanceRow(animate) {
+    if (bal.displaySource && bal.displaySource !== 'deepseek') { applyQuotaDisplayRow(); return }
+    var row = ensureBalanceRow()
+    if (!row) return
+    row.classList.toggle('pet-bal-money', true)
     var num = row.querySelector('.pb-bal-num')
     var cache = row.querySelector('.pb-bal-cache')
     var review = row.querySelector('.pb-bal-review')
     if (num) {
       if (!bal.hasValue || bal.value === null) {
-        num.textContent = '￥ --'
+        num.textContent = '--'
       } else if (animate && bal.shown !== null && isFinite(bal.shown) && Math.abs(bal.value - bal.shown) > 0.00000001) {
         animateBalanceNumber(bal.shown, Number(bal.value))
       } else {
-        num.textContent = '￥ ' + balMoney(bal.value)
+        num.textContent = balMoney(bal.value)
         bal.shown = Number(bal.value)
         try { requestAnimationFrame(fitBubbleText) } catch (e) {}
       }
@@ -7364,12 +7641,14 @@ function clampMenuIntoView() {
   }
   function refreshBalance(opts) {
     opts = opts || {}
+    if (bal.displaySource && bal.displaySource !== 'deepseek') return refreshQuotaDisplay(opts)
     if (!window.petAPI || typeof window.petAPI.balanceGet !== 'function') {
       bal.lastError = '当前环境没有余额 IPC'
       bal.cached = bal.hasValue
       return Promise.resolve(null)
     }
-    if (bal.loading) return Promise.resolve(null)
+    var seq = ++balSeq
+    var reqSource = bal.displaySource
     bal.loading = true
     bal.lastError = ''
     var tag = opts.manual ? '手动刷新' : (opts.why || '自动刷新')
@@ -7378,6 +7657,10 @@ function clampMenuIntoView() {
     var startedAt = Date.now()
     console.log('[' + balClock() + '] [余额] ' + tag + ' → GET https://api.deepseek.com/user/balance')
     return window.petAPI.balanceGet({ manual: !!opts.manual }).then(function (res) {
+      if (seq !== balSeq || bal.displaySource !== 'deepseek' || reqSource !== 'deepseek') {
+        console.log('[' + balClock() + '] [余额] ' + tag + ' 结果已过期（来源已切换），忽略')
+        return res
+      }
       var prev = bal.hasValue ? Number(bal.value) : null
       if (res && res.ok) {
         bal.hasValue = true
@@ -7423,6 +7706,10 @@ function clampMenuIntoView() {
       }
       return res
     }).catch(function (err) {
+      if (seq !== balSeq || bal.displaySource !== 'deepseek' || reqSource !== 'deepseek') {
+        console.log('[' + balClock() + '] [余额] ' + tag + ' 结果已过期（来源已切换），忽略')
+        return null
+      }
       bal.loading = false
       bal.cached = bal.hasValue
       bal.lastError = 'IPC 异常：' + String((err && err.message) || err).slice(0, 120)
@@ -7432,12 +7719,23 @@ function clampMenuIntoView() {
       return null
     })
   }
+  // 2027-01-02：气泡在显示别家额度时，DeepSeek 仍要常驻记账（主进程落账本，不动气泡）
+  function refreshDeepSeekAccounting(why) {
+    if (!window.petAPI || typeof window.petAPI.balanceGet !== 'function') return
+    window.petAPI.balanceGet({ manual: false }).then(function (res) {
+      if (res && res.ok) {
+        console.log('[' + balClock() + '] [记账] ' + (why || '后台') +
+          ' · DeepSeek 余额 ¥' + balMoney(res.balance) + ' · 今日已用 ¥' + balMoney(res.todayUsage))
+      }
+    }).catch(function () {})
+  }
   // —— 点宠物本体：单击 / 双击（250ms 阈值）——
   //   单击（气泡没开）→ 只打开气泡：不换语录 ✗、不发余额请求 ✓
   //   单击（气泡已开）→ 换一句语录（走现有语录池抽取 renderBubbleFirstStep，不另写一套 ✓）+ 触发一次余额刷新
   //                      （沿用已有 balanceGet IPC：refreshBalance → window.petAPI.balanceGet ✓）
-  //   双击（250ms 内第二下）→ **第 2 段 = 长内容**（用户 2026-10-28 第三轮），取消单击那一拍（不刷新余额 ✗）
-  //      第 1 段 = 5~8 字短句 / 第 2 段 = 12~30 字长内容 / 第 3 段 = 挂件自带台词·表情包（内容一字不改 ✓）
+  //   双击（250ms 内第二下）→ 取消单击那一拍（不刷新余额 ✗）
+  //      ★ 2027-01-02 用户改：双击不再进入「长内容 + 开始对话」第 2 段，
+  //        直接等同于在气泡首页点一下云朵 → 挂件自带随机台词 / 表情包（第 3 段，内容一字不改 ✓）
   //   ⚠️ 双击在这里是"两下 click 的间隔 ≤250ms"，prompt 要求的就是这个阈值；
   //      浏览器自己的 dblclick 事件不再用来进对话（见文件末尾已删除的旧 dblclick 处理器）。
   var PET_CLICK_GAP_MS = 250
@@ -7465,8 +7763,12 @@ function clampMenuIntoView() {
       try { box.click() } catch (e) { console.warn('[气泡] 推进第 3 段失败：', e); return false }
       return true
     }
-    // 第 1 段 → 第 2 段：显示长内容（不调挂件、不刷新语录、不请求余额 ✓）
-    return showBubbleStep2(why)
+    // 2027-01-02 用户改：双击宠物不再显示「长内容 + 开始对话」的第 2 段，
+    // 直接等同于在气泡首页点一下云朵 → 挂件随机台词 / 表情包（第 3 段）。
+    // 等 30ms 让第二下点击触发的 showBubble 类名回调（onBubbleOpen）先跑完，
+    // 再走和用户点云朵完全相同的入口（box.click()），避免状态被回调覆盖。
+    setTimeout(function () { try { box.click() } catch (e) { console.warn('[气泡] 双击→随机台词 失败：', e) } }, 30)
+    return true
   }
   function onPetSingleClickAction(pending) {
     if (!pending.bubbleWasOpen) {
@@ -7510,6 +7812,21 @@ function clampMenuIntoView() {
   }
   window.addEventListener('click', onPetClickForBalance, true)
 
+  // 2027-01-02 控制台选择器切换了气泡余额来源 → 立刻刷新显示
+  if (window.petAPI && typeof window.petAPI.on === 'function') {
+    window.petAPI.on('quota-source-changed', function (payload) {
+      try {
+        var src = (payload && payload.source) || 'deepseek'
+        bal.displaySource = src
+        quotaDisp = null
+        quotaDispError = ''
+        if (src === 'deepseek') refreshBalance({ why: '切换额度来源' })
+        else refreshQuotaDisplay({ why: '切换额度来源' })
+        if (bubbleIsOpen()) applyBalanceRow(false)
+      } catch (e) {}
+    })
+  }
+
   function bootBalance() {
     if (bal.booted) return
     if (!ensureBalanceRow()) return
@@ -7533,9 +7850,27 @@ function clampMenuIntoView() {
         if (bubbleIsOpen()) applyBalanceRow(false)
       }).catch(function () {})
     }
+    // 2027-01-02：读气泡余额显示来源（deepseek / workbuddy / doubao / openai）
+    try {
+      if (window.petAPI && typeof window.petAPI.quotaSourceGet === 'function') {
+        window.petAPI.quotaSourceGet().then(function (r) {
+          if (r && r.source) {
+            bal.displaySource = r.source
+            if (r.source !== 'deepseek') refreshQuotaDisplay({ why: '启动来源' })
+            if (bubbleIsOpen()) applyBalanceRow(false)
+          }
+        }).catch(function () {})
+      }
+    } catch (e) {}
     // 常驻后台：60s 一次（气泡没开也取数/记账，今日已用才准）
-    setTimeout(function () { refreshBalance({ why: '启动' }) }, 2500)
-    balTimer = setInterval(function () { refreshBalance({ why: '60s 常驻' }) }, BAL_REFRESH_MS)
+    setTimeout(function () {
+      refreshBalance({ why: '启动' })
+      if (bal.displaySource && bal.displaySource !== 'deepseek') refreshDeepSeekAccounting('启动后台记账')
+    }, 2500)
+    balTimer = setInterval(function () {
+      refreshBalance({ why: '60s 常驻' })
+      if (bal.displaySource && bal.displaySource !== 'deepseek') refreshDeepSeekAccounting('60s 后台记账')
+    }, BAL_REFRESH_MS)
     console.log('[余额] 已启动：60s 常驻自动刷新（气泡打开才更新显示）+ 点宠物手动刷新 + 右键余额行校正')
   }
 
@@ -7758,10 +8093,53 @@ function renderBubbleBody(line) {
     if (!body || !line) return
     // 只要往 .pb-greet 写内容（语录 / 提醒 / 换风格），就说明已经不在"第 2 段长内容"了 → 收起长文块
     clearBubbleStep2()
+    // 2027-01-02：提醒/报错气泡（bubbleHold）不套固定槽排版，保持原来的整层自适应
+    try { document.body.classList.toggle('pet-bubble-hold', !!bubbleHold) } catch (e) {}
     var g = body.querySelector('.pb-greet')
     if (g) g.textContent = line.greet
     fitBubbleText()
   ;[0, 320, 700].forEach(function (d) { try { setTimeout(pbFitBubble, d) } catch (e) {} })
+  }
+  // ===== 2027-01-02 气泡首页固定排版：只缩语录字号，不再整层 zoom =====
+  // 以前 pbFitBubble 把「语录 / 余额 / 按钮 / 开始对话」当成一整块用 layer.style.zoom 等比缩。
+  // 现在上（余额）、下（按钮 + 开始对话）都是固定内容 → 中间 `.pb-greet` 固定槽（CSS 宽 520u 高 100u），
+  // 这里只按文字实际宽度缩语录字号；上下元素位置完全不动。
+  function isFixedHomeLayout() {
+    try {
+      var b = document.body.classList
+      if (b.contains('pet-folder-notice')) return true   // 2027-01-02 文件夹提示：只有文字，用固定槽缩字号
+      return b.contains('pet-bubble-default') && !b.contains('pet-bubble-step2') &&
+        !b.contains('pet-bubble-todo-only') && !b.contains('pet-bubble-hold') && !b.contains('pet-bubble-remind-mode')
+    } catch (e) { return false }
+  }
+  function fitGreetInSlot() {
+    try {
+      if (!isFixedHomeLayout()) return
+      var bubble = whaleBubbleBox()
+      if (!bubble) return
+      var layer = bubble.querySelector('.dshwv-text')
+      if (layer && layer.style.zoom) layer.style.zoom = ''     // 不再用整层缩放
+      var g = bubble.querySelector('.pet-bubble-body .pb-greet')
+      if (!g) return
+      // 清掉旧整层缩放可能写过的限宽/限高/截断
+      ;[g, bubble.querySelector('.pet-bubble-balance'), bubble.querySelector('.pet-chat-entry')].forEach(function (el) {
+        if (el) { el.style.maxWidth = ''; el.style.maxHeight = ''; el.style.overflow = ''; el.style.textOverflow = '' }
+      })
+      g.style.fontSize = ''
+      var bw = bubble.getBoundingClientRect().width
+      if (!bw) return
+      var u = bw / 1026
+      for (var i = 0; i < 3; i++) {
+        var fs = parseFloat(window.getComputedStyle(g).fontSize) || 0
+        var avail = g.clientWidth
+        if (!fs || !avail) return
+        if (g.scrollWidth <= avail + 1) break
+        var next = Math.max(48 * u, fs * (avail / g.scrollWidth) * 0.96)   // 最小 48u（不是 48px）
+        g.style.fontSize = 'calc(var(--dshw-u) * ' + (next / u).toFixed(1) + ')'
+        if (next <= 48 * u) break
+      }
+      window.__pbFitK = 1
+    } catch (e) {}
   }
   // —— 让气泡里的字始终落在云朵内 ——
   // 云朵在文字所在的水平范围约 81u~827u（viewBox 宽 1026u），留 8% 余量；
@@ -7769,6 +8147,8 @@ function renderBubbleBody(line) {
   // 这样宠物整体缩放时字会跟着一起缩放，不会出现"缩过一次就定死"。
   // —— 四行整块缩放：语录 / 金额 / 按钮 / 开始对话 作为一块，等比缩到云朵内 ——
 function pbFitBubble() {
+  // 2027-01-02：首页固定排版 → 只缩语录字号；其他状态（提醒/报错/待办只显内容）仍走原来的整层缩放
+  try { if (isFixedHomeLayout()) { fitGreetInSlot(); return } } catch (e) {}
   // 只做一件事：内容超出云朵时，把整层按比例“缩小”到能放下。
   // 不移动任何一行、不改顺序、不做定位 —— 保持挂件原生排版，避免“全乱了”。
   try {
@@ -7822,6 +8202,7 @@ function fitBubbleText() {
     if (!bubble) return
     var bw = bubble.getBoundingClientRect().width
     if (!bw) return
+    try { fitGreetInSlot() } catch (e) {}   // 2027-01-02：固定槽里的语录字号
     var u = bw / 1026 // 1u = 多少 px
     var availW = bw * (746 / 1026) * 0.92
     var els = document.querySelectorAll(
@@ -8475,7 +8856,7 @@ function fitBubbleText() {
       bubbleStep = Math.max(bubbleStep, 1) + 1
       console.log('[气泡] 点气泡：' + (fromStep2
         ? '第 2 段（长内容）→ 第 3 段（挂件随机台词 / 表情包）'
-        : '第 1 段 → 第 3 段（挂件随机台词 / 表情包；第 2 段长内容由双击宠物进入）'))
+        : '第 1 段 → 第 3 段（挂件随机台词 / 表情包）'))
       // 第 3 段的内容全在挂件里 → 排一次"绝不空白"自检（260ms + rAF，晚于挂件的 190ms 写入）
       scheduleBubbleStep3Guard(fromStep2 ? '第 2 段 → 第 3 段' : '第 1 段 → 第 3 段')
     } else {
@@ -8502,6 +8883,7 @@ function fitBubbleText() {
   function dismissHeldBubble(why) {
     bubbleHold = null
     if (bubbleHoldTimer) { clearTimeout(bubbleHoldTimer); bubbleHoldTimer = null }
+    try { document.body.classList.remove('pet-folder-notice') } catch (e) {}
     var box = whaleBubbleBox()
     // 与 popTodoBubble()/exitChatMode() 同一套收起方式：摘掉展开类（whale.js 内部的
     // bubbleShown 下次点宠物时会被 showBubble() 重新置位，这里不会有状态残留）
@@ -8515,6 +8897,7 @@ function fitBubbleText() {
   if (bubbleHoldTimer) { clearTimeout(bubbleHoldTimer); bubbleHoldTimer = null }
   if (todoRemindTimer) { clearTimeout(todoRemindTimer); todoRemindTimer = null }
   try { document.body.classList.remove('pet-bubble-todo-only') } catch (e) {}
+  try { document.body.classList.remove('pet-folder-notice') } catch (e) {}
   try { if (bubbleStateLast === 'default') renderBubbleFirstStep() } catch (e) {}
   try { refreshBubbleActionButtons('提醒点回首页') } catch (e) {}
   try { applyBalanceRow(false) } catch (e) {}
@@ -11929,10 +12312,10 @@ function onDocClickDismissHold(e) {
       title.textContent = '🌤 天气（和风天气）'
       var hint = document.createElement('div')
       hint.className = 'pet-rbg-hint'
-      hint.innerHTML = '在 <b>和风天气控制台 → 设置</b> 里可看到 <b>API Host</b>（形如 abcxyz.qweatherapi.com）和 API Key。<br>' +
-        '城市留空 = IP 自动识别（国内库，精确到区）；<b>IP 定位不准时请直接手填城市名</b>（如「石家庄」，最准）。<br>' +
-        '凭据只保存在本机；API Key 有<b>有效期</b>（默认 7 天，可改 1 / 7 / 30 天），到期后启动桌宠会提示重新配置。<br>' +
-        '点「保存」即从此刻重新计时。'
+    hint.innerHTML = '接入和风天气：用你自己的账号在浏览器打开 <b>dev.qweather.com</b>，注册 / 登录 → 控制台创建项目 → 复制 <b>API Host</b>（形如 abcxyz.qweatherapi.com）和 <b>API Key</b>，填到下面并保存。<br>' +
+      '城市留空 = IP 自动识别（国内库，精确到区）；<b>IP 定位不准时请直接手填城市名</b>（如「石家庄」，最准）。<br>' +
+      '应用不内置任何 Key；凭据只保存在本机。API Key 有<b>有效期</b>（默认 7 天，可改 1 / 7 / 30 天），到期后启动桌宠会提示重新配置。<br>' +
+      '点「保存」即从此刻重新计时。'
       var hostInput = document.createElement('input')
       hostInput.type = 'text'
       hostInput.placeholder = 'API Host，例如 abcxyz.qweatherapi.com'
@@ -12815,7 +13198,7 @@ function onDocClickDismissHold(e) {
       if (cfg.notifyOnStart === false) return         // 用户关了自动播报
       if (!cfg.host || !cfg.hasKey) {
         console.log('[天气] 尚未配置 API Key，已提示去配置')
-        showWeatherToast({ ok: false, needConfig: true, error: '和风天气 API Key 还没配置' }, 0)
+      showWeatherToast({ ok: false, needConfig: true, error: '和风天气 API Host / Key 还没配置' }, 0)
         return
       }
       if (cfg.expired) {

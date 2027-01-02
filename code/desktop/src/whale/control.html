@@ -374,7 +374,56 @@
     .mm-zoom{width:26px;height:26px;border-radius:8px;border:1px solid #dbe3f0;background:#fff;cursor:pointer}
     .mm-lab{color:#6b7280}
     #mmBrush{width:160px}
-    .mm-spacer{flex:1}
+.mm-spacer{flex:1}
+
+/* 2027-01-02 AI 额度总览：来源摘要 + 四家可折叠明细 */
+#aiQuotaList{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.quota-source-line{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0 6px;padding:10px 12px;border:1px solid #dfe8ff;border-radius:10px;background:linear-gradient(90deg,#f5f8ff,#fff)}
+.qsl-caption{font-size:12px;color:var(--muted)}
+.qsl-provider{font-size:13px;font-weight:700;color:#34417a}
+.qsl-value{font-size:22px;font-weight:800;color:#203170;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center}
+.qsl-meta{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.quota-provider{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+.quota-provider>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:10px 13px;cursor:pointer;background:#fbfcff;user-select:none}
+.quota-provider>summary::-webkit-details-marker{display:none}
+.quota-provider>summary::marker{content:''}
+.quota-provider[open]>summary{border-bottom:1px solid #eef0f8;background:#f6f9ff}
+.qp-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.qp-name{font-size:14px;font-weight:700}
+.qp-sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qp-current{font-size:20px;font-weight:700;color:#203170;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;white-space:nowrap}
+.qp-today{font-size:12px;color:var(--muted);white-space:nowrap}
+.qp-chevron{font-size:18px;line-height:1;color:#8a91a3;transition:transform .15s ease;flex:0 0 auto;width:16px;text-align:center;transform-origin:center}
+.quota-provider[open] .qp-chevron{transform:rotate(180deg)}
+.quota-provider-body{padding:12px 14px 6px}
+.quota-provider-body>p.hint:first-child{margin-top:4px}
+.quota-inner-block{background:#fbfcff;border-color:#e8ecf8;margin-bottom:12px;padding:12px 14px}
+.quota-provider-body .cards{margin-bottom:12px}
+.quota-provider-body .row{padding:7px 0}
+.quota-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:12px 0}
+.quota-stat{background:#f8faff;border:1px solid #e8ecf8;border-radius:10px;padding:9px 12px}
+.quota-stat .k{color:var(--muted);font-size:11.5px}
+.quota-stat .v{font-size:18px;font-weight:700;color:#203170;font-variant-numeric:tabular-nums;margin-top:1px}
+.quota-chart-box{margin:6px 0 12px;padding:11px 14px;border:1px solid #e8ecf8;border-radius:10px;background:#fbfcff}
+.quota-chart-box h3{margin:0 0 6px;font-size:13px}
+.quota-chart-box svg{width:100%;height:160px;display:block}
+.quota-chart-box .hint{margin:2px 0 0}
+@media (max-width:760px){
+ .quota-provider>summary{flex-wrap:wrap;gap:6px 10px}
+ .qp-today{order:4;flex:1 0 100%}
+ .quota-provider-body{padding:10px 10px 4px}
+}
+.help-details{margin:8px 0 2px;border:1px solid #e4eaff;border-radius:10px;background:#f8fbff;overflow:hidden}
+.help-details>summary{cursor:pointer;list-style:none;padding:8px 12px;font-size:12.5px;font-weight:600;color:#3355b8;user-select:none}
+.help-details>summary::-webkit-details-marker{display:none}
+.help-details>summary::marker{content:''}
+.help-details>summary::before{content:'?';display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:7px;border-radius:50%;background:#e8efff;color:#4d6bfe;font-size:11px;font-weight:800;vertical-align:1px}
+.help-details[open]>summary{border-bottom:1px solid #e8eeff}
+.help-body{padding:9px 14px 11px;font-size:12.5px;line-height:1.75;color:#4b5265}
+.help-body ol{margin:4px 0 6px 18px;padding:0}
+.help-body li{margin:2px 0}
+.help-body code{background:#eef2ff;border-radius:4px;padding:1px 5px;font-size:11.5px}
+.help-body p{margin:4px 0}
 
 </style>
 </head>
@@ -576,14 +625,23 @@
     <div class="page" id="page-notes">
       <h2>便签与待办</h2>
       <p class="sub">与桌宠共用同一份数据（pet-data/notes/notes.json），改动即时保存。</p>
+      <p class="hint">把桌面上的文件夹拖到桌宠身上松开 → 自动存进便签专属文件夹，并记在这页的便签里。</p>
+      <div class="row" style="margin-top:6px">
+        <label>专属文件夹</label>
+        <div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn ghost" id="btnOpenNoteFolders">打开专属文件夹</button>
+          <span class="hint" id="noteFoldersPath">读取中…</span>
+        </div>
+      </div>
 
-      <!-- 两个版块：便签 / 待办，点击切换 -->
+      <!-- 三个版块：便签 / 待办 / 文件夹管理，点击切换 -->
       <div class="segtabs">
         <button class="seg on" data-seg="note">便签 <span class="seg-n" id="segNoteCount">0</span></button>
         <button class="seg" data-seg="todo">待办 <span class="seg-n" id="segTodoCount">0</span></button>
+        <button class="seg" data-seg="folder">文件夹管理 <span class="seg-n" id="segFolderCount">0</span></button>
       </div>
 
-      <div class="block">
+      <div class="block" id="noteAddBlock">
         <h3 id="addTitle">新增便签</h3>
         <div class="row">
           <label>内容</label>
@@ -726,22 +784,153 @@
     <!-- 余额曲线 -->
     <div class="page" id="page-balance">
       <h2>余额与用量</h2>
-      <p class="sub">来自本地记账（按天聚合），不触发任何请求。</p>
-      <div class="cards">
-        <div class="card"><div class="k">今日</div><div class="v" id="bToday">—<small>元</small></div></div>
-        <div class="card"><div class="k">近 7 天</div><div class="v" id="b7">—<small>元</small></div></div>
-        <div class="card"><div class="k">近 30 天</div><div class="v" id="b30">—<small>元</small></div></div>
-        <div class="card"><div class="k">账本天数</div><div class="v" id="bDays">—<small>天</small></div></div>
-      </div>
-      <div class="block">
-        <h3>近 30 天用量</h3>
-        <svg id="bChart" viewBox="0 0 720 180" preserveAspectRatio="none"
-             style="width:100%;height:180px;display:block"></svg>
-        <p class="hint" id="bHint">—</p>
-      </div>
-      <div class="block">
-        <h3>最近 7 天明细</h3>
-        <div id="bList"></div>
+      <p class="sub">AI 额度总览；展开任意一家查看余额曲线、用量和今日用量。</p>
+      <div class="block" id="aiQuotaBlock">
+        <h3>AI 额度 <span class="hint">DeepSeek / WorkBuddy / OpenAI（Codex）/ 豆包</span></h3>
+        <p class="hint">只读本机登录和凭据，不回显 Key、Cookie 或 token。DeepSeek 用量来自本地账本；其余 AI 的今日用量和曲线从本版本开始按本地采样累计；本页可见时每 5 分钟自动刷新采样。</p>
+        <div class="row">
+          <label>宠物气泡显示</label>
+          <div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select id="quotaSourceSel" style="max-width:230px">
+              <option value="deepseek">DeepSeek 余额</option>
+              <option value="workbuddy">WorkBuddy 积分</option>
+              <option value="openai">OpenAI（Codex）额度</option>
+              <option value="doubao">豆包额度</option>
+            </select>
+            <span class="hint">选中后，下面一行显示对应 AI 的当前额度；气泡同步显示</span>
+          </div>
+        </div>
+        <div class="quota-source-line" id="quotaSourceLine">
+          <span class="qsl-caption">当前气泡显示</span>
+          <span class="qsl-provider" id="quotaSourceProvider">—</span>
+          <span class="qsl-value" id="quotaSourceValue">读取中…</span>
+          <span class="qsl-meta hint" id="quotaSourceMeta"></span>
+        </div>
+
+        <details class="help-details" id="aiQuotaHowto">
+          <summary>怎么接入这些 AI 额度？</summary>
+          <div class="help-body">
+            <ol>
+              <li><b>DeepSeek：</b>在「设置 → 接入 API」填入你自己的 DeepSeek API Key。</li>
+              <li><b>WorkBuddy：</b>需要先安装岛仔，并在岛仔的「AI 额度」里连接 WorkBuddy；也兼容旧版 WorkBuddy 桌面端的明文登录。新版 WorkBuddy 桌面端加密的 accessToken 本程序读不了。</li>
+              <li><b>OpenAI（Codex）：</b>在本机登录 Codex CLI，生成 <code>%USERPROFILE%\.codex\auth.json</code>；需要能访问 chatgpt.com 的网络。登录后回到这里点刷新。</li>
+              <li><b>豆包：</b>浏览器登录 www.doubao.com → F12 → Network → 任选一个请求 → 复制请求头里的整段 Cookie（必须包含 <code>sessionid</code>）→ 粘贴到本页「豆包 Cookie」→ 保存并查询。</li>
+            </ol>
+            <p class="hint">这些账号、API Key 和 Cookie 都由用户自己在本机接入；本程序不内置任何账号，也不会回显或上传凭据。</p>
+          </div>
+        </details>
+
+        <div id="aiQuotaList">
+          <details class="quota-provider" id="qp-deepseek" data-provider="deepseek" open>
+            <summary>
+              <span class="qp-main"><span class="qp-name">DeepSeek</span><span class="qp-sub" id="qpDeepseekMeta">本地账本</span></span>
+              <span class="qp-current" id="qpDeepseekNow">—</span>
+              <span class="qp-today" id="qpDeepseekToday"></span>
+              <span class="qp-chevron">▾</span>
+            </summary>
+            <div class="quota-provider-body">
+              <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button class="btn ghost" id="btnDeepseekQuotaRefresh">刷新 DeepSeek 余额</button>
+                <span class="chip" id="deepseekQuotaChip">未读取</span>
+              </div></div>
+              <div class="block quota-inner-block">
+                <h3>余额曲线 <span class="hint">按天余额</span></h3>
+                <svg id="bBalanceChart" viewBox="0 0 720 180" preserveAspectRatio="xMidYMid meet" style="width:100%;height:160px;display:block"></svg>
+                <p class="hint" id="bBalanceHint">—</p>
+              </div>
+              <div class="cards">
+                <div class="card"><div class="k">今日已用</div><div class="v" id="bToday">—<small>元</small></div></div>
+                <div class="card"><div class="k">近 7 天</div><div class="v" id="b7">—<small>元</small></div></div>
+                <div class="card"><div class="k">近 30 天</div><div class="v" id="b30">—<small>元</small></div></div>
+                <div class="card"><div class="k">账本天数</div><div class="v" id="bDays">—<small>天</small></div></div>
+              </div>
+              <div class="block quota-inner-block">
+                <h3>近 30 天用量</h3>
+                <svg id="bChart" viewBox="0 0 720 180" preserveAspectRatio="none" style="width:100%;height:180px;display:block"></svg>
+                <p class="hint" id="bHint">—</p>
+              </div>
+              <div class="block quota-inner-block">
+                <h3>最近 7 天明细</h3>
+                <div id="bList"></div>
+              </div>
+            </div>
+          </details>
+
+          <details class="quota-provider" id="qp-workbuddy" data-provider="workbuddy">
+            <summary>
+              <span class="qp-main"><span class="qp-name">WorkBuddy</span><span class="qp-sub" id="qpWorkbuddyMeta">本地登录</span></span>
+              <span class="qp-current" id="qpWorkbuddyNow">—</span>
+              <span class="qp-today" id="qpWorkbuddyToday"></span>
+              <span class="qp-chevron">▾</span>
+            </summary>
+            <div class="quota-provider-body">
+          <p class="hint">读取岛仔已连接的 WorkBuddy 额度会话（也兼容旧版 WorkBuddy 桌面端明文登录）；剩余积分只读查询。</p>
+              <div id="wbQuotaList"><p class="hint">读取中…</p></div>
+              <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button class="btn ghost" id="btnWbQuotaRefresh">刷新 WorkBuddy 额度</button>
+                <span class="chip" id="wbQuotaChip">未读取</span>
+              </div></div>
+              <div class="quota-stats" id="wbUsageStats"></div>
+              <div class="quota-chart-box">
+                <h3>余额曲线 <span class="hint">最近 7 天 · 本地采样</span></h3>
+                <svg id="wbHistoryChart" viewBox="0 0 720 180" preserveAspectRatio="xMidYMid meet" style="width:100%;height:160px;display:block"></svg>
+                <p class="hint" id="wbHistoryHint">—</p>
+              </div>
+            </div>
+          </details>
+
+          <details class="quota-provider" id="qp-openai" data-provider="openai">
+            <summary>
+              <span class="qp-main"><span class="qp-name">OpenAI（Codex）</span><span class="qp-sub" id="qpOpenaiMeta">Codex 本地登录</span></span>
+              <span class="qp-current" id="qpOpenaiNow">—</span>
+              <span class="qp-today" id="qpOpenaiToday"></span>
+              <span class="qp-chevron">▾</span>
+            </summary>
+            <div class="quota-provider-body">
+              <p class="hint">读本机 Codex 登录（~/.codex/auth.json）查 ChatGPT 订阅的 5 小时 / 每周额度；需要先在 Codex CLI 登录。</p>
+              <div id="openaiQuotaList"><p class="hint">读取中…</p></div>
+              <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button class="btn ghost" id="btnOpenaiQuotaRefresh">刷新 OpenAI 额度</button>
+                <span class="chip" id="openaiQuotaChip">未读取</span>
+              </div></div>
+              <div class="quota-stats" id="openaiUsageStats"></div>
+              <div class="quota-chart-box">
+                <h3>余额曲线 <span class="hint">最近 7 天 · 本地采样</span></h3>
+                <svg id="openaiHistoryChart" viewBox="0 0 720 180" preserveAspectRatio="xMidYMid meet" style="width:100%;height:160px;display:block"></svg>
+                <p class="hint" id="openaiHistoryHint">—</p>
+              </div>
+            </div>
+          </details>
+
+          <details class="quota-provider" id="qp-doubao" data-provider="doubao">
+            <summary>
+              <span class="qp-main"><span class="qp-name">豆包</span><span class="qp-sub" id="qpDoubaoMeta">网页会员</span></span>
+              <span class="qp-current" id="qpDoubaoNow">—</span>
+              <span class="qp-today" id="qpDoubaoToday"></span>
+              <span class="qp-chevron">▾</span>
+            </summary>
+            <div class="quota-provider-body">
+              <p class="hint">豆包是网页会员的 5 小时 / 每周额度，要 Cookie：浏览器登录 www.doubao.com → F12 → Network → 任一请求 → 请求头里复制整段 Cookie（含 sessionid）粘贴到下面。Cookie 用当前 Windows 用户加密后只保存在本机 pet-data。</p>
+              <div id="doubaoQuotaList"><p class="hint">读取中…</p></div>
+              <div class="row"><label>豆包 Cookie</label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <input type="password" id="doubaoCookieInput" placeholder="粘贴 Cookie 请求头（包含 sessionid）" autocomplete="off" style="flex:1;min-width:260px" />
+                <button class="btn ghost" id="btnDoubaoCookieSave">保存并查询</button>
+                <button class="btn ghost" id="btnDoubaoCookieClear">清除</button>
+                <span class="chip" id="doubaoCookieChip">未配置</span>
+              </div></div>
+              <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button class="btn ghost" id="btnDoubaoQuotaRefresh">刷新豆包额度</button>
+                <span class="chip" id="doubaoQuotaChip">未读取</span>
+              </div></div>
+              <div class="quota-stats" id="doubaoUsageStats"></div>
+              <div class="quota-chart-box">
+                <h3>余额曲线 <span class="hint">最近 7 天 · 本地采样</span></h3>
+                <svg id="doubaoHistoryChart" viewBox="0 0 720 180" preserveAspectRatio="xMidYMid meet" style="width:100%;height:160px;display:block"></svg>
+                <p class="hint" id="doubaoHistoryHint">—</p>
+              </div>
+            </div>
+          </details>
+        </div>
       </div>
     </div>
 
@@ -749,6 +938,10 @@
     <div class="page" id="page-weather">
       <h2>天气查询</h2>
       <p class="sub">和风天气实时查询：任意城市、逐小时、7 天、空气质量、生活指数与出行建议。不改桌宠城市设置。</p>
+      <p class="hint" style="margin:-6px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        天气需要你自己的和风天气 API Host 和 Key。
+        <button class="btn ghost" id="btnWxHowto" style="padding:4px 10px;font-size:12px">怎么接入天气</button>
+      </p>
 
       <div class="wx-bar">
         <input type="text" id="wxCity" placeholder="搜索城市，如 石家庄 / 上海 / 广州" />
@@ -933,12 +1126,23 @@
         </div></div>
       </div>
 
-      <div class="block">
-        <h3>3. 天气（和风天气 API Key）</h3>
-        <ol class="steps">
-          <li>注册 <b>dev.qweather.com</b> → 控制台创建项目 → 拿到 API KEY。</li>
-          <li>粘贴保存；天气 Key 有过期策略，过期后气泡会提示重新填写。</li>
-        </ol>
+      <div class="block" id="weatherApiBlock">
+        <h3>3. 天气（和风天气 API Host / Key）</h3>
+        <details class="help-details" id="weatherHelp">
+          <summary>怎么接入和风天气？</summary>
+          <div class="help-body">
+            <ol>
+              <li>浏览器打开 <code>dev.qweather.com</code>，注册并登录自己的和风天气账号。</li>
+              <li>进入控制台创建项目，在项目设置里复制 <b>API Host</b>（形如 <code>abcxyz.qweatherapi.com</code>）和 <b>API Key</b>。</li>
+              <li>把 API Host、API Key 填到下面，选好城市和有效期，点击「保存并续期」。</li>
+              <li>Key 有有效期（1 / 7 / 30 天），到期后重新接入即可；可以点「立即查询天气」验证。</li>
+            </ol>
+            <p class="hint">和风天气账号和 API Key 由用户自己在本机接入；本程序不内置任何 Key，凭据只保存在本机。</p>
+          </div>
+        </details>
+        <div class="row"><label>API Host</label><div class="grow">
+          <input type="text" id="wHost" placeholder="API Host，例如 abcxyz.qweatherapi.com" autocomplete="off" />
+        </div></div>
         <div class="row"><label>API Key</label><div class="grow">
           <input type="password" id="wKey" placeholder="天气 API Key" autocomplete="off" />
         </div></div>
@@ -953,7 +1157,8 @@
           <span class="chip" id="wChip">未读取</span>
         </div></div>
         <div class="row"><label></label><div class="grow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <button class="btn" id="btnWSave">保存并续期</button>`r`n          <button class="btn ghost" id="btnWRenew">仅续期</button>
+          <button class="btn" id="btnWSave">保存并续期</button>
+          <button class="btn ghost" id="btnWRenew">仅续期</button>
           <button class="btn ghost" id="btnWQuery">立即查询天气</button>
           <span class="hint" id="wExpiry">—</span>
         </div></div>
@@ -1220,81 +1425,707 @@
     saveQuotes('已添加一句')
   })
 
-  // ===== 余额曲线 =====
-  function loadBalance() {
-    try {
-      Promise.resolve(api.balanceState && api.balanceState()).then(function (s) {
-        var today = s && (typeof s.todayUsage === 'number' ? s.todayUsage : (s.today && s.today.amount) || 0)
-        $('bToday').innerHTML = Number(today || 0).toFixed(2) + '<small>元</small>'
-      }).catch(function () {})
-      Promise.resolve(api.balanceHistory && api.balanceHistory()).then(function (h) {
-        var days = (h && h.days) || []
-        $('bDays').innerHTML = days.length + '<small>天</small>'
-        function sumLast(n) {
-          var acc = 0
-          days.slice(-n).forEach(function (d) { acc += Number(d.amount) || 0 })
-          return acc
-        }
-        $('b7').innerHTML = sumLast(7).toFixed(2) + '<small>元</small>'
-        $('b30').innerHTML = sumLast(30).toFixed(2) + '<small>元</small>'
-        drawChart(days.slice(-30))
-        renderBalanceList(days.slice(-7).reverse())
-      }).catch(function () {})
-    } catch (e) {}
-  }
-  function drawChart(days) {
-    var svg = $('bChart')
-    while (svg.firstChild) svg.removeChild(svg.firstChild)
-    var W = 720, H = 180, pad = 24
-    if (!days.length) { $('bHint').textContent = '还没有记账数据。'; return }
-    var max = 0
-    days.forEach(function (d) { max = Math.max(max, Number(d.amount) || 0) })
-    if (max <= 0) max = 0.01
-    $('bHint').textContent = '峰值 ' + max.toFixed(2) + ' 元 · 共 ' + days.length + ' 天'
-    var stepX = days.length > 1 ? (W - pad * 2) / (days.length - 1) : 0
-    var pts = days.map(function (d, i) {
-      var x = pad + stepX * i
-      var y = H - pad - (Number(d.amount) || 0) / max * (H - pad * 2)
-      return x.toFixed(1) + ',' + y.toFixed(1)
-    })
-    // 基线
-    var axis = document.createElementNS('http://www.w3.org/2000/svg', 'line')
-    axis.setAttribute('x1', pad); axis.setAttribute('x2', W - pad)
-    axis.setAttribute('y1', H - pad); axis.setAttribute('y2', H - pad)
-    axis.setAttribute('stroke', '#e8eaf0'); axis.setAttribute('stroke-width', '1')
-    svg.appendChild(axis)
-    // 面积 + 折线
-    if (pts.length > 1) {
-      var area = document.createElementNS('http://www.w3.org/2000/svg', 'polygon')
-      area.setAttribute('points', pts.join(' ') + ' ' + (W - pad) + ',' + (H - pad) + ' ' + pad + ',' + (H - pad))
-      area.setAttribute('fill', 'rgba(77,107,254,.12)')
-      svg.appendChild(area)
+// ===== AI 额度：四家总览 + 气泡显示来源 =====
+var AIQ = {
+  selected: 'deepseek',
+  deepseek: { state: null, history: null, loading: false, error: '' },
+  workbuddy: { result: null, loading: false, error: '' },
+  openai: { result: null, loading: false, error: '' },
+  doubao: { result: null, loading: false, error: '' },
+  history: { workbuddy: null, openai: null, doubao: null },
+}
+var QUOTA_NAMES = { deepseek: 'DeepSeek', workbuddy: 'WorkBuddy', openai: 'OpenAI（Codex）', doubao: '豆包' }
+var QUOTA_TOAST_NAMES = { deepseek: 'DeepSeek 余额', workbuddy: 'WorkBuddy 积分', openai: 'OpenAI（Codex）额度', doubao: '豆包额度' }
+var QUOTA_SIGNS = { deepseek: true, workbuddy: true, openai: false, doubao: false }
+var QUOTA_COLORS = { workbuddy: '#1f9d75', openai: '#10a37f', doubao: '#f97316' }
+var QUOTA_HISTORY_DOM = {
+  workbuddy: { stats: 'wbUsageStats', chart: 'wbHistoryChart', hint: 'wbHistoryHint' },
+  openai: { stats: 'openaiUsageStats', chart: 'openaiHistoryChart', hint: 'openaiHistoryHint' },
+  doubao: { stats: 'doubaoUsageStats', chart: 'doubaoHistoryChart', hint: 'doubaoHistoryHint' },
+}
+
+function quotaClockText(ms) { try { return new Date(ms || Date.now()).toLocaleTimeString('zh-CN', { hour12: false }) } catch (e) { return '' } }
+function quotaSetValue(el, sign, text) {
+  if (!el) return
+  el.innerHTML = ''
+  if (sign) el.appendChild(wbCurrencyMark())
+  el.appendChild(document.createTextNode(String(text == null ? '--' : text)))
+}
+function quotaTightestWindow(r) {
+  if (!r || !r.ok) return null
+  var ws = (r.windows && r.windows.length ? r.windows : (r.extra || [])).slice()
+  ws.sort(function (a, b) {
+    return (Number(a.remaining) || 0) - (Number(b.remaining) || 0) || ((Number(a.seconds) || 0) - (Number(b.seconds) || 0))
+  })
+  return ws[0] || null
+}
+function quotaShortLabel(w) {
+  if (!w) return '额度'
+  var sec = Number(w.seconds) || 0
+  if (sec === 18000) return '5 小时'
+  if (sec === 604800) return '本周'
+  if (sec === 86400) return '今日'
+  if (sec > 0 && sec % 86400 === 0) return (sec / 86400) + ' 天'
+  if (sec > 0 && sec % 3600 === 0) return (sec / 3600) + ' 小时'
+  return String(w.label || '额度')
+}
+function quotaWindowText(w) {
+  if (!w) return '--'
+  return quotaShortLabel(w) + ' ' + Math.round(Number(w.remaining) || 0) + '%'
+}
+function quotaWbAccount(r) {
+  var accs = (r && r.accounts) || []
+  for (var i = 0; i < accs.length; i++) if (accs[i] && accs[i].ok) return { account: accs[i], ok: true }
+  for (var j = 0; j < accs.length; j++) if (accs[j] && accs[j].cached) return { account: accs[j], ok: false, cached: true }
+  return null
+}
+function quotaCurrentInfo(source) {
+  var info = { text: '--', sign: !!QUOTA_SIGNS[source], plan: '', error: '', loading: false, loaded: false, at: null, stale: false, sub: '' }
+  if (source === 'deepseek') {
+    var st = AIQ.deepseek.state
+    info.sub = '本地账本'
+    info.loading = !!AIQ.deepseek.loading
+    if (st) {
+      if (st.lastBalance !== null && st.lastBalance !== undefined) {
+        info.text = Number(st.lastBalance).toFixed(2)
+        info.loaded = true
+        info.at = st.lastSampleAt
+        info.plan = '本地账本'
+      } else if (st.hasKey === false) {
+        info.error = '未配置 DeepSeek API Key'
+      } else {
+        info.error = '暂无余额记录'
+      }
+    } else if (!info.loading) {
+      info.error = AIQ.deepseek.error || '未读取'
     }
-    var line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline')
-    line.setAttribute('points', pts.join(' '))
-    line.setAttribute('fill', 'none')
-    line.setAttribute('stroke', '#4d6bfe')
-    line.setAttribute('stroke-width', '2')
-    line.setAttribute('stroke-linejoin', 'round')
+    if (!info.loaded && info.loading && !info.error) info.text = '…'
+    return info
+  }
+  if (source === 'workbuddy') {
+    var wb = AIQ.workbuddy.result
+    info.sub = '本地登录'
+    info.loading = !!AIQ.workbuddy.loading
+    if (wb && wb.accounts) {
+      var pick = quotaWbAccount(wb)
+      if (pick) {
+        var a = pick.account
+        if (pick.ok) {
+          info.text = fmtCompactCredits(a.remaining)
+          info.plan = a.plan || ''
+          info.at = a.at
+          info.loaded = true
+        } else {
+          info.text = fmtCompactCredits(a.cached.remaining)
+          info.plan = a.cached.plan || ''
+          info.at = a.cached.at
+          info.stale = true
+          info.loaded = true
+          info.error = a.error || ''
+        }
+      } else {
+        info.error = (wb.accounts[0] && wb.accounts[0].error) || wb.error || '读取失败'
+        info.at = wb.at || null
+      }
+    } else if (wb && wb.error) {
+      info.error = wb.error
+    }
+    if (!info.loaded) {
+      if (info.loading) info.text = '…'
+      else if (!info.error) info.error = AIQ.workbuddy.error || '未读取'
+    }
+    if (info.plan) info.sub = info.plan
+    return info
+  }
+  var rr = AIQ[source] && AIQ[source].result
+  info.sub = source === 'openai' ? 'Codex 本地登录' : '网页会员'
+  info.loading = !!(AIQ[source] && AIQ[source].loading)
+  if (rr && rr.ok) {
+    var w = quotaTightestWindow(rr)
+    if (w) {
+      info.text = quotaWindowText(w)
+      info.loaded = true
+      info.plan = rr.plan || ''
+      info.at = rr.at || null
+    } else info.error = '未返回周期额度'
+  } else if (rr && rr.error) {
+    info.error = rr.error
+    info.at = rr.at || null
+  }
+  if (!info.loaded) {
+    if (info.loading) info.text = '…'
+    else if (!info.error) info.error = (AIQ[source] && AIQ[source].error) || '未读取'
+  }
+  if (info.plan) info.sub = info.plan
+  return info
+}
+function quotaHistoryToday(source) {
+  var h = AIQ.history[source]
+  if (!h || Number(h.todaySamples || 0) < 2) return null
+  return { value: Number(h.today || 0), pct: h.kind === 'percent' }
+}
+function quotaTodayText(source) {
+  if (source === 'deepseek') {
+    var st = AIQ.deepseek.state
+    if (st && st.todayUsage !== undefined && st.todayUsage !== null) return '今日已用 ￥' + Number(st.todayUsage).toFixed(2)
+    if (AIQ.deepseek.loading) return '今日已用 …'
+    return ''
+  }
+  var today = quotaHistoryToday(source)
+  if (!today) return '今日用量 —'
+  return '今日用量 ' + fmtQuotaNum(today.value) + (today.pct ? '%' : '')
+}
+function quotaShortError(msg) {
+  var s = String(msg || '').trim()
+  if (!s) return ''
+  if (/未检测到.*Codex|没有找到.*Codex|没有找到.*WorkBuddy/.test(s)) return '未登录'
+  if (/还没有填写豆包 Cookie/.test(s)) return '未配置 Cookie'
+  if (/登录已失效|登录已过期|重新登录|重新.*Cookie/.test(s)) return '登录失效'
+  if (/无法连接|网络|超时/.test(s)) return '网络不通'
+  if (/未配置 DeepSeek API Key/.test(s)) return '未配置 Key'
+  if (/当前版本不支持/.test(s)) return '当前版本不支持'
+  if (/读取失败/.test(s)) return '读取失败'
+  return s.length > 18 ? s.slice(0, 18) + '…' : s
+}
+function refreshAiQuotaUi() { renderQuotaSummary(); renderQuotaProviderHeaders() }
+function renderQuotaSummary() {
+  var providerEl = $('quotaSourceProvider'), valueEl = $('quotaSourceValue'), metaEl = $('quotaSourceMeta')
+  if (!providerEl || !valueEl || !metaEl) return
+  var src = AIQ.selected || 'deepseek'
+  var info = quotaCurrentInfo(src)
+  providerEl.textContent = QUOTA_NAMES[src] || src
+  quotaSetValue(valueEl, info.sign, info.text)
+  var meta = ''
+  if (info.loaded) {
+    if (src === 'deepseek') meta = quotaTodayText('deepseek')
+    else meta = info.plan || info.sub || ''
+    if (info.at) meta += (meta ? ' · ' : '') + '更新于 ' + quotaClockText(info.at)
+    if (info.stale) meta += ' · 上次缓存'
+  } else if (info.loading) meta = '读取中…'
+  else if (info.error) meta = quotaShortError(info.error)
+  metaEl.textContent = meta || ''
+  metaEl.title = (!info.loaded && info.error) ? info.error : (meta || '')
+}
+function renderQuotaProviderHeaders() {
+  var ids = {
+    deepseek: { now: 'qpDeepseekNow', today: 'qpDeepseekToday', meta: 'qpDeepseekMeta' },
+    workbuddy: { now: 'qpWorkbuddyNow', today: 'qpWorkbuddyToday', meta: 'qpWorkbuddyMeta' },
+    openai: { now: 'qpOpenaiNow', today: 'qpOpenaiToday', meta: 'qpOpenaiMeta' },
+    doubao: { now: 'qpDoubaoNow', today: 'qpDoubaoToday', meta: 'qpDoubaoMeta' },
+  }
+  for (var src in ids) {
+    var info = quotaCurrentInfo(src)
+    quotaSetValue($(ids[src].now), info.sign, info.text)
+    var metaEl = $(ids[src].meta)
+    if (metaEl) {
+      var m = info.loaded ? (info.plan || info.sub || '') : (info.loading ? '读取中…' : (quotaShortError(info.error) || '未读取'))
+      if (info.stale) m += (m ? ' · ' : '') + '上次缓存'
+      metaEl.textContent = m
+      metaEl.title = (!info.loaded && info.error) ? info.error : m
+    }
+    var todayEl = $(ids[src].today)
+    if (todayEl) todayEl.textContent = quotaTodayText(src)
+  }
+}
+
+function addQuotaStat(box, label, value) {
+  var d = document.createElement('div'); d.className = 'quota-stat'
+  var k = document.createElement('div'); k.className = 'k'; k.textContent = label
+  var v = document.createElement('div'); v.className = 'v'; v.textContent = value
+  d.appendChild(k); d.appendChild(v); box.appendChild(d)
+}
+function renderQuotaHistory(provider) {
+  var dom = QUOTA_HISTORY_DOM[provider]
+  if (!dom) return
+  var h = AIQ.history[provider]
+  var box = $(dom.stats)
+  if (box) {
+    box.innerHTML = ''
+    var hasDays = !!(h && h.days && h.days.length)
+    var enoughToday = !!(h && Number(h.todaySamples || 0) >= 2)
+    var isPct = !!(h && h.kind === 'percent')
+    var fmt = function (v) { return fmtQuotaNum(v) + (isPct ? '%' : '') }
+    addQuotaStat(box, '今日用量（本地）', enoughToday ? fmt(h.today) : '—')
+    addQuotaStat(box, '近7天（本地）', hasDays ? fmt(h.last7) : '—')
+    addQuotaStat(box, '近30天（本地）', hasDays ? fmt(h.last30) : '—')
+    addQuotaStat(box, '记录天数', hasDays ? (h.days.length + ' 天') : '—')
+  }
+  var svg = $(dom.chart), hint = $(dom.hint)
+  if (!svg) return
+  drawQuotaLineChart(svg, hint, h ? h.points : [], {
+    color: QUOTA_COLORS[provider] || '#4d6bfe',
+    fill: provider === 'workbuddy' ? 'rgba(31,157,117,.12)' : (provider === 'openai' ? 'rgba(16,163,127,.12)' : 'rgba(249,115,22,.12)'),
+    percent: !!(h && h.kind === 'percent'),
+    formatY: function (v) { return provider === 'workbuddy' ? '￥' + fmtCompactCredits(v) : Math.round(Number(v) || 0) + '%' },
+    buildHint: function (data) { return '最近 7 天 · ' + data.length + ' 个采样点' },
+    emptyText: '还没有曲线数据；本版本开始按本地采样累计，稍后刷新会自动记录。',
+  })
+}
+function drawQuotaLineChart(svg, hint, points, opts) {
+  if (!svg) return
+  opts = opts || {}
+  while (svg.firstChild) svg.removeChild(svg.firstChild)
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+  var data = (points || []).map(function (p) { return { at: Number(p && p.at), v: Number(p && p.remaining) } })
+    .filter(function (p) { return isFinite(p.at) && isFinite(p.v) })
+    .sort(function (a, b) { return a.at - b.at })
+  if (!data.length) { if (hint) hint.textContent = opts.emptyText || '—'; return }
+  var W = 720, H = 180, L = 62, R = 18, T = 16, B = 26
+  var minAt = data[0].at, maxAt = data[data.length - 1].at
+  if (maxAt <= minAt) maxAt = minAt + 1
+  var single = data.length === 1
+  var minV = Infinity, maxV = -Infinity
+  data.forEach(function (p) { if (p.v < minV) minV = p.v; if (p.v > maxV) maxV = p.v })
+  var span = maxV - minV
+  if (span <= 0) span = Math.max(opts.percent ? 5 : 1, Math.abs(maxV) * 0.04)
+  var pad = span * 0.14
+  var yMin = minV - pad, yMax = maxV + pad
+  if (opts.percent) { yMin = Math.max(0, yMin); yMax = Math.min(100, yMax) }
+  else yMin = Math.max(0, yMin)
+  if (yMax - yMin < 1e-6) yMax = yMin + (opts.percent ? 5 : 1)
+  function x(at) { return single ? (L + W - R) / 2 : L + (at - minAt) / (maxAt - minAt) * (W - L - R) }
+  function y(v) { return T + (yMax - v) / (yMax - yMin) * (H - T - B) }
+  function mk(tag, attrs) {
+    var e = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k])
+    return e
+  }
+  function txt(s, px, py, anchor) {
+    var t = mk('text', { x: px, y: py, 'text-anchor': anchor, fill: '#8a91a3', 'font-size': 11 })
+    t.textContent = s
+    return t
+  }
+  var grid1 = mk('line', { x1: L, x2: W - R, y1: yMax, y2: yMax, stroke: '#edf0f8', 'stroke-width': 1 })
+  var grid2 = mk('line', { x1: L, x2: W - R, y1: yMin, y2: yMin, stroke: '#edf0f8', 'stroke-width': 1 })
+  svg.appendChild(grid1); svg.appendChild(grid2)
+  var fmtY = opts.formatY || function (v) { return String(Math.round(v * 100) / 100) }
+  svg.appendChild(txt(fmtY(yMax), L - 8, T + 4, 'end'))
+  svg.appendChild(txt(fmtY(yMin), L - 8, H - B, 'end'))
+  var spanMs = maxAt - minAt
+  function fmtX(ms) {
+    var d = new Date(ms)
+    function p2(n) { return n < 10 ? '0' + n : '' + n }
+    if (spanMs <= 36 * 3600 * 1000) return p2(d.getHours()) + ':' + p2(d.getMinutes())
+    return p2(d.getMonth() + 1) + '-' + p2(d.getDate())
+  }
+  if (single) {
+    svg.appendChild(txt(fmtX(minAt), (L + W - R) / 2, H - 6, 'middle'))
+  } else {
+    svg.appendChild(txt(fmtX(minAt), L, H - 6, 'start'))
+    svg.appendChild(txt(fmtX(maxAt), W - R, H - 6, 'end'))
+  }
+  if (!single && spanMs > 36 * 3600 * 1000 && data.length > 2) {
+    svg.appendChild(txt(fmtX((minAt + maxAt) / 2), (L + W - R) / 2, H - 6, 'middle'))
+  }
+  var shown = data
+  if (data.length > 260) {
+    shown = []
+    var step = Math.ceil(data.length / 260)
+    for (var i = 0; i < data.length; i += step) shown.push(data[i])
+    if (shown[shown.length - 1] !== data[data.length - 1]) shown.push(data[data.length - 1])
+  }
+  var coords = shown.map(function (p) { return { x: x(p.at), y: y(p.v) } })
+  if (coords.length > 1) {
+    var pts = coords.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1) }).join(' ')
+    var area = mk('polygon', { points: pts + ' ' + coords[coords.length - 1].x.toFixed(1) + ',' + (H - B) + ' ' + coords[0].x.toFixed(1) + ',' + (H - B), fill: opts.fill || 'rgba(77,107,254,.12)' })
+    svg.appendChild(area)
+    var line = mk('polyline', { points: pts, fill: 'none', stroke: opts.color || '#4d6bfe', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' })
     svg.appendChild(line)
   }
-  function renderBalanceList(days) {
-    var box = $('bList'); box.innerHTML = ''
-    if (!days.length) { box.innerHTML = '<p class="hint">没有数据。</p>'; return }
-    days.forEach(function (d) {
-      var row = document.createElement('div')
-      row.className = 'row'
-      var t = document.createElement('div')
-      t.className = 'grow'; t.textContent = d.day
-      t.style.fontSize = '13px'
-      var v = document.createElement('span')
-      v.className = 'chip'; v.textContent = Number(d.amount || 0).toFixed(2) + ' 元'
-      row.appendChild(t); row.appendChild(v)
-      box.appendChild(row)
+  if (coords.length <= 40) {
+    coords.forEach(function (p) {
+      svg.appendChild(mk('circle', { cx: p.x, cy: p.y, r: 2.2, fill: '#fff', stroke: opts.color || '#4d6bfe', 'stroke-width': 1.4 }))
     })
+  } else {
+    var last = coords[coords.length - 1]
+    svg.appendChild(mk('circle', { cx: last.x, cy: last.y, r: 3, fill: opts.color || '#4d6bfe' }))
   }
+  if (hint) hint.textContent = opts.buildHint ? opts.buildHint(data) : ('共 ' + data.length + ' 个采样点')
+}
+function drawDeepseekBalanceChart(days) {
+  var pts = (days || []).filter(function (d) { return d && d.balance !== null && d.balance !== undefined && isFinite(Number(d.balance)) })
+    .map(function (d) { return { at: d.lastAt ? Number(d.lastAt) : (Date.parse(d.day + 'T23:59:59+08:00') || Date.now()), remaining: Number(d.balance) } })
+  drawQuotaLineChart($('bBalanceChart'), $('bBalanceHint'), pts, {
+    color: '#4d6bfe', fill: 'rgba(77,107,254,.12)', percent: false,
+    formatY: function (v) { return '￥' + Number(v).toFixed(2) },
+    buildHint: function (data) {
+      var st = AIQ.deepseek.state
+      var tail = st && st.lastBalance !== null && st.lastBalance !== undefined ? ' · 当前 ￥' + Number(st.lastBalance).toFixed(2) : ''
+      return '按天余额 · ' + data.length + ' 天' + tail
+    },
+    emptyText: '还没有余额历史。',
+  })
+}
 
-  // 开机自启
+function renderQuotaWindows(boxId, chipId, name, r) {
+  var box = $(boxId), chip = $(chipId); if (!box) return
+  box.innerHTML = ''
+  if (!r || !r.ok) {
+    var p = document.createElement('p'); p.className = 'hint'; p.textContent = (r && r.error) || (name + ' 读取失败'); box.appendChild(p)
+    if (chip) chip.textContent = '未读取'
+    return
+  }
+  var head = document.createElement('div'); head.style.cssText = 'font-size:13px;font-weight:600'
+  head.textContent = name + (r.plan ? ' · ' + r.plan : ''); box.appendChild(head)
+  var ws = (r.windows || []).concat(r.extra || [])
+  if (!ws.length) { var none = document.createElement('p'); none.className = 'hint'; none.textContent = '没有返回周期额度'; box.appendChild(none) }
+  ws.forEach(function (w) {
+    var line = document.createElement('div'); line.className = 'hint'
+    var rem = Math.max(0, Math.min(100, Number(w.remaining) || 0))
+    line.textContent = (w.label || '额度') + ' · 剩余 ' + Math.round(rem) + '% · 已用 ' + Math.max(0, Math.round(100 - rem)) + '%' +
+      (w.resetAt ? ' · 重置 ' + new Date(w.resetAt).toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
+    box.appendChild(line)
+  })
+  if (chip) chip.textContent = '已读取'
+}
+var quotaHistoryTimer = 0
+function scheduleQuotaHistories(delay) {
+  clearTimeout(quotaHistoryTimer)
+  quotaHistoryTimer = setTimeout(function () { loadQuotaHistories() }, delay || 160)
+}
+function loadQuotaHistories() {
+  if (!api || typeof api.aiQuotaHistoryGet !== 'function') return
+  Promise.resolve(api.aiQuotaHistoryGet()).then(function (r) {
+    if (!r || !r.ok) return
+    var p = r.providers || {}
+    AIQ.history.workbuddy = p.workbuddy || null
+    AIQ.history.openai = p.openai || null
+    AIQ.history.doubao = p.doubao || null
+    renderQuotaHistory('workbuddy')
+    renderQuotaHistory('openai')
+    renderQuotaHistory('doubao')
+    refreshAiQuotaUi()
+  }).catch(function () {})
+}
+function loadOpenaiQuota() {
+  var box = $('openaiQuotaList'); if (!box) return
+  var chip = $('openaiQuotaChip'); if (chip) chip.textContent = '读取中…'
+  if (!api || typeof api.openaiQuotaGet !== 'function') {
+    AIQ.openai.result = { ok: false, error: '当前版本不支持' }; AIQ.openai.loading = false
+    renderQuotaWindows('openaiQuotaList', 'openaiQuotaChip', 'OpenAI（Codex）', AIQ.openai.result)
+    refreshAiQuotaUi(); scheduleQuotaHistories(0); return
+  }
+  AIQ.openai.loading = true
+  refreshAiQuotaUi()
+  Promise.resolve(api.openaiQuotaGet()).then(function (r) {
+    AIQ.openai.result = r || { ok: false, error: '读取失败' }
+    AIQ.openai.error = ''
+    AIQ.openai.loading = false
+    renderQuotaWindows('openaiQuotaList', 'openaiQuotaChip', 'OpenAI（Codex）', AIQ.openai.result)
+    scheduleQuotaHistories(); refreshAiQuotaUi()
+  }).catch(function (e) {
+    var err = String((e && e.message) || e)
+    AIQ.openai.result = { ok: false, error: err }; AIQ.openai.error = err; AIQ.openai.loading = false
+    renderQuotaWindows('openaiQuotaList', 'openaiQuotaChip', 'OpenAI（Codex）', AIQ.openai.result)
+    refreshAiQuotaUi(); scheduleQuotaHistories()
+  })
+}
+function loadDoubaoQuota() {
+  var box = $('doubaoQuotaList'); if (!box) return
+  var chip = $('doubaoQuotaChip'); if (chip) chip.textContent = '读取中…'
+  if (!api || typeof api.doubaoQuotaGet !== 'function') {
+    AIQ.doubao.result = { ok: false, error: '当前版本不支持' }; AIQ.doubao.loading = false
+    renderQuotaWindows('doubaoQuotaList', 'doubaoQuotaChip', '豆包', AIQ.doubao.result)
+    refreshAiQuotaUi(); scheduleQuotaHistories(0); return
+  }
+  try {
+    Promise.resolve(api.doubaoQuotaCookieState && api.doubaoQuotaCookieState()).then(function (st) {
+      var cc = $('doubaoCookieChip'); if (cc) cc.textContent = (st && st.hasCookie) ? '已配置' : '未配置'
+    }).catch(function () {})
+  } catch (e) {}
+  AIQ.doubao.loading = true
+  refreshAiQuotaUi()
+  Promise.resolve(api.doubaoQuotaGet()).then(function (r) {
+    AIQ.doubao.result = r || { ok: false, error: '读取失败' }
+    AIQ.doubao.error = ''
+    AIQ.doubao.loading = false
+    renderQuotaWindows('doubaoQuotaList', 'doubaoQuotaChip', '豆包', AIQ.doubao.result)
+    scheduleQuotaHistories(); refreshAiQuotaUi()
+  }).catch(function (e) {
+    var err = String((e && e.message) || e)
+    AIQ.doubao.result = { ok: false, error: err }; AIQ.doubao.error = err; AIQ.doubao.loading = false
+    renderQuotaWindows('doubaoQuotaList', 'doubaoQuotaChip', '豆包', AIQ.doubao.result)
+    refreshAiQuotaUi(); scheduleQuotaHistories()
+  })
+}
+function loadQuotaSource() {
+  try {
+    if (!api || typeof api.quotaSourceGet !== 'function') { refreshAiQuotaUi(); return }
+    Promise.resolve(api.quotaSourceGet()).then(function (r) {
+      if (r && r.source) {
+        AIQ.selected = r.source
+        var sel = $('quotaSourceSel'); if (sel) sel.value = r.source
+        refreshAiQuotaUi()
+      }
+    }).catch(function () {})
+  } catch (e) {}
+}
+try {
+  var selSrc = $('quotaSourceSel')
+  if (selSrc) selSrc.addEventListener('change', function () {
+    var v = selSrc.value
+    AIQ.selected = v
+    refreshAiQuotaUi()
+    Promise.resolve(api.quotaSourceSet && api.quotaSourceSet(v)).then(function (r) {
+      if (r && r.ok) {
+        AIQ.selected = r.source || v
+        toast('气泡余额已切换为：' + (QUOTA_TOAST_NAMES[v] || v))
+        refreshAiQuotaUi()
+      } else {
+        toast('切换失败：' + ((r && r.error) || ''))
+        try { loadQuotaSource() } catch (e) {}
+      }
+    }).catch(function () { toast('切换失败') })
+  })
+  var bO = $('btnOpenaiQuotaRefresh'); if (bO) bO.addEventListener('click', function () { try { loadOpenaiQuota() } catch (e) {} })
+  var bD = $('btnDoubaoQuotaRefresh'); if (bD) bD.addEventListener('click', function () { try { loadDoubaoQuota() } catch (e) {} })
+  var bSave = $('btnDoubaoCookieSave')
+  if (bSave) bSave.addEventListener('click', function () {
+    var inp = $('doubaoCookieInput'); var raw = inp ? String(inp.value || '').trim() : ''
+    if (!raw) { toast('先粘贴豆包 Cookie'); return }
+    Promise.resolve(api.doubaoQuotaSetCookie && api.doubaoQuotaSetCookie(raw)).then(function (r) {
+      if (r && r.ok) { if (inp) inp.value = ''; toast('豆包 Cookie 已保存'); loadDoubaoQuota() }
+      else toast('保存失败：' + ((r && r.error) || ''))
+    }).catch(function () { toast('保存失败') })
+  })
+  var bClear = $('btnDoubaoCookieClear')
+  if (bClear) bClear.addEventListener('click', function () {
+    Promise.resolve(api.doubaoQuotaClearCookie && api.doubaoQuotaClearCookie()).then(function () {
+      var cc = $('doubaoCookieChip'); if (cc) cc.textContent = '未配置'
+      toast('已清除豆包 Cookie'); loadDoubaoQuota()
+    }).catch(function () {})
+  })
+} catch (e) {}
+
+// ===== WorkBuddy 本地登录额度 =====
+function fmtQuotaNum(n) { var v = Number(n); if (!isFinite(v)) return '—'; return v.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) }
+function fmtCompactCredits(n) {
+  var v = Number(n); if (!isFinite(v)) return '—'
+  var m = Math.abs(v), value = v, suffix = ''
+  if (m >= 100000000) { value = v / 100000000; suffix = '亿' }
+  else if (m >= 10000) { value = v / 10000; suffix = '万' }
+  else if (m >= 1000) { value = v / 1000; suffix = 'k' }
+  var digits = !suffix ? (m < 100 ? 1 : 0) : (Math.abs(value) < 10 ? 2 : 1)
+  var factor = Math.pow(10, digits)
+  var text = (Math.trunc(value * factor) / factor).toFixed(digits)
+  if (text.indexOf('.') >= 0) text = text.replace(/0+$/, '').replace(/\.$/, '')
+  return text + suffix
+}
+function wbCurrencyMark() {
+  var cur = document.createElement('span')
+  cur.className = 'wb-quota-cur'
+  cur.textContent = '￥'
+  cur.style.cssText = 'font-weight:900;margin-right:.1em;-webkit-text-stroke:.35px currentColor'
+  return cur
+}
+function loadWorkbuddyQuota() {
+  var box = $('wbQuotaList'); if (!box) return
+  var chip = $('wbQuotaChip')
+  if (chip) chip.textContent = '读取中…'
+  if (!api || typeof api.workbuddyQuotaGet !== 'function') {
+    AIQ.workbuddy.result = { ok: false, error: '当前版本不支持 AI 额度读取', accounts: [] }; AIQ.workbuddy.loading = false
+    box.innerHTML = '<p class="hint">当前版本不支持 AI 额度读取</p>'
+    if (chip) chip.textContent = '未读取'
+    refreshAiQuotaUi(); scheduleQuotaHistories(0); return
+  }
+  AIQ.workbuddy.loading = true
+  refreshAiQuotaUi()
+  Promise.resolve(api.workbuddyQuotaGet()).then(function (r) {
+    AIQ.workbuddy.result = r || { ok: false, error: '读取失败', accounts: [] }
+    AIQ.workbuddy.error = ''
+    AIQ.workbuddy.loading = false
+    renderWorkbuddyQuota(AIQ.workbuddy.result)
+    scheduleQuotaHistories(); refreshAiQuotaUi()
+  }).catch(function (e) {
+    var err = String((e && e.message) || e)
+    AIQ.workbuddy.result = { ok: false, error: err, accounts: [] }; AIQ.workbuddy.error = err; AIQ.workbuddy.loading = false
+    box.innerHTML = '<p class="hint">AI 额度读取失败：' + err + '</p>'
+    if (chip) chip.textContent = '读取失败'
+    refreshAiQuotaUi(); scheduleQuotaHistories()
+  })
+}
+function renderWorkbuddyQuota(r) {
+  var box = $('wbQuotaList'); if (!box) return
+  var chip = $('wbQuotaChip'); box.innerHTML = ''
+  var accs = (r && r.accounts) || []
+  if (!accs.length) {
+    var p = document.createElement('p'); p.className = 'hint'; p.textContent = (r && r.error) || '没有找到 WorkBuddy 本地登录'; box.appendChild(p)
+    if (chip) chip.textContent = '未读取'
+    return
+  }
+  var okN = 0
+  accs.forEach(function (a) {
+    var row = document.createElement('div'); row.className = 'row'
+    var left = document.createElement('div'); left.className = 'grow'; left.style.cssText = 'min-width:200px'
+    var title = document.createElement('div'); title.style.cssText = 'font-size:14px;font-weight:600'
+    title.textContent = 'WorkBuddy' + (a.alias && a.alias !== 'WorkBuddy' ? ' · ' + a.alias : '')
+    left.appendChild(title)
+    if (a.ok) {
+      okN++
+      var sub = document.createElement('div'); sub.className = 'hint'
+      sub.textContent = '套餐：' + (a.plan || '—') + ' · 已用 ' + fmtQuotaNum(a.used) + ' / 总计 ' + fmtQuotaNum(a.total)
+      left.appendChild(sub)
+      var packs = (a.packages || []).map(function (p) { return p.label + ' ' + fmtQuotaNum(p.remaining) }).join(' · ')
+      if (packs) { var pk = document.createElement('div'); pk.className = 'hint'; pk.textContent = packs; left.appendChild(pk) }
+      var src = document.createElement('div'); src.className = 'hint'
+      src.textContent = (a.source || '本机登录') + ' · 更新于 ' + new Date(a.at || Date.now()).toLocaleTimeString('zh-CN', { hour12: false })
+      left.appendChild(src)
+      var val = document.createElement('div'); val.className = 'wb-quota-remaining'; val.style.cssText = 'flex:0 0 auto;font-size:24px;font-weight:700;color:#203170;font-variant-numeric:tabular-nums'
+      val.appendChild(wbCurrencyMark())
+      val.appendChild(document.createTextNode(fmtCompactCredits(a.remaining)))
+      val.title = '完整数值：' + fmtQuotaNum(a.remaining)
+      row.appendChild(left); row.appendChild(val)
+    } else {
+      var err = document.createElement('div'); err.className = 'hint'; err.style.color = '#e0433f'
+      err.textContent = '读取失败：' + (a.error || ''); left.appendChild(err)
+      if (a.cached) {
+        var old = document.createElement('div'); old.className = 'hint'
+        old.appendChild(document.createTextNode('上次：'))
+        old.appendChild(wbCurrencyMark())
+        old.appendChild(document.createTextNode(' ' + fmtCompactCredits(a.cached.remaining) + (a.cached.plan ? ' · ' + a.cached.plan : '') + '（' + new Date(a.cached.at || 0).toLocaleTimeString('zh-CN', { hour12: false }) + '）'))
+        old.title = '完整数值：' + fmtQuotaNum(a.cached.remaining)
+        left.appendChild(old)
+      }
+      row.appendChild(left)
+    }
+    box.appendChild(row)
+  })
+  if (chip) chip.textContent = okN ? ('已读取 ' + okN + ' 个账号') : '读取失败'
+}
+var wbqBtn = $('btnWbQuotaRefresh'); if (wbqBtn) wbqBtn.addEventListener('click', function () { try { loadWorkbuddyQuota() } catch (e) {} })
+
+function refreshDeepseekQuota() {
+  var chip = $('deepseekQuotaChip')
+  if (!api || typeof api.balanceGet !== 'function') { if (chip) setChip(chip, '当前版本不支持', 'bad'); return }
+  if (chip) setChip(chip, '刷新中…')
+  Promise.resolve(api.balanceGet({ manual: true })).then(function (r) {
+    if (r && r.ok) {
+      toast('DeepSeek 余额已刷新')
+      loadDeepseekBalanceData()
+    } else {
+      var err = (r && (r.error || r.code)) || '读取失败'
+      AIQ.deepseek.error = err
+      if (chip) setChip(chip, '刷新失败', 'bad')
+      toast('DeepSeek 余额刷新失败：' + err)
+      refreshAiQuotaUi()
+    }
+  }).catch(function (e) {
+    var err = String((e && e.message) || e)
+    AIQ.deepseek.error = err
+    if (chip) setChip(chip, '刷新失败', 'bad')
+    toast('DeepSeek 余额刷新失败：' + err)
+    refreshAiQuotaUi()
+  })
+}
+var dsqBtn = $('btnDeepseekQuotaRefresh'); if (dsqBtn) dsqBtn.addEventListener('click', function () { try { refreshDeepseekQuota() } catch (e) {} })
+
+function loadDeepseekBalanceData() {
+  if (!api || typeof api.balanceState !== 'function') {
+    AIQ.deepseek.loading = false; AIQ.deepseek.error = '当前版本不支持'
+    refreshAiQuotaUi(); return
+  }
+  AIQ.deepseek.loading = true
+  var chip = $('deepseekQuotaChip'); if (chip) setChip(chip, '读取中…')
+  refreshAiQuotaUi()
+  var p1 = Promise.resolve(api.balanceState()).then(function (s) {
+    AIQ.deepseek.state = s || null
+    AIQ.deepseek.error = ''
+    if (s) {
+      var today = (typeof s.todayUsage === 'number' ? s.todayUsage : (s.today && s.today.amount) || 0)
+      var bt = $('bToday'); if (bt) bt.innerHTML = Number(today || 0).toFixed(2) + '<small>元</small>'
+    }
+    refreshAiQuotaUi()
+  }).catch(function (e) {
+    AIQ.deepseek.error = String((e && e.message) || e)
+    refreshAiQuotaUi()
+  })
+  var p2 = Promise.resolve(api.balanceHistory && api.balanceHistory()).then(function (h) {
+    AIQ.deepseek.history = h || null
+    var days = (h && h.days) || []
+    var bd = $('bDays'); if (bd) bd.innerHTML = days.length + '<small>天</small>'
+    function sumLast(n) { var acc = 0; days.slice(-n).forEach(function (d) { acc += Number(d.amount) || 0 }); return acc }
+    var b7 = $('b7'); if (b7) b7.innerHTML = sumLast(7).toFixed(2) + '<small>元</small>'
+    var b30 = $('b30'); if (b30) b30.innerHTML = sumLast(30).toFixed(2) + '<small>元</small>'
+    drawDeepseekBalanceChart(days.slice(-30))
+    if ($('bChart')) drawChart(days.slice(-30))
+    if ($('bList')) renderBalanceList(days.slice(-7).reverse())
+    refreshAiQuotaUi()
+  }).catch(function (e) { refreshAiQuotaUi() })
+  Promise.all([p1, p2]).then(function () {
+    AIQ.deepseek.loading = false
+    var chipNow = $('deepseekQuotaChip')
+    if (chipNow) setChip(chipNow, AIQ.deepseek.error ? '读取失败' : '已读取', AIQ.deepseek.error ? 'bad' : 'ok')
+    refreshAiQuotaUi()
+  })
+}
+// ===== 余额曲线（DeepSeek 账本） =====
+function loadBalance() {
+  try { loadDeepseekBalanceData() } catch (e) {}
+  try { loadWorkbuddyQuota() } catch (e) {}
+  try { loadOpenaiQuota() } catch (e) {}
+  try { loadDoubaoQuota() } catch (e) {}
+  try { loadQuotaSource() } catch (e) {}
+}
+function drawChart(days) {
+  var svg = $('bChart')
+  while (svg.firstChild) svg.removeChild(svg.firstChild)
+  var W = 720, H = 180, pad = 24
+  if (!days.length) { $('bHint').textContent = '还没有记账数据。'; return }
+  var max = 0
+  days.forEach(function (d) { max = Math.max(max, Number(d.amount) || 0) })
+  if (max <= 0) max = 0.01
+  $('bHint').textContent = '峰值 ' + max.toFixed(2) + ' 元 · 共 ' + days.length + ' 天'
+  var stepX = days.length > 1 ? (W - pad * 2) / (days.length - 1) : 0
+  var pts = days.map(function (d, i) {
+    var x = pad + stepX * i
+    var y = H - pad - (Number(d.amount) || 0) / max * (H - pad * 2)
+    return x.toFixed(1) + ',' + y.toFixed(1)
+  })
+  var axis = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+  axis.setAttribute('x1', pad); axis.setAttribute('x2', W - pad)
+  axis.setAttribute('y1', H - pad); axis.setAttribute('y2', H - pad)
+  axis.setAttribute('stroke', '#e8eaf0'); axis.setAttribute('stroke-width', '1')
+  svg.appendChild(axis)
+  if (pts.length > 1) {
+    var area = document.createElementNS('http://www.w3.org/2000/svg', 'polygon')
+    area.setAttribute('points', pts.join(' ') + ' ' + (W - pad) + ',' + (H - pad) + ' ' + pad + ',' + (H - pad))
+    area.setAttribute('fill', 'rgba(77,107,254,.12)')
+    svg.appendChild(area)
+  }
+  var line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline')
+  line.setAttribute('points', pts.join(' '))
+  line.setAttribute('fill', 'none')
+  line.setAttribute('stroke', '#4d6bfe')
+  line.setAttribute('stroke-width', '2')
+  line.setAttribute('stroke-linejoin', 'round')
+  svg.appendChild(line)
+}
+function renderBalanceList(days) {
+  var box = $('bList'); box.innerHTML = ''
+  if (!days.length) { box.innerHTML = '<p class="hint">没有数据。</p>'; return }
+  days.forEach(function (d) {
+    var row = document.createElement('div')
+    row.className = 'row'
+    var t = document.createElement('div')
+    t.className = 'grow'; t.textContent = d.day
+    t.style.fontSize = '13px'
+    var v = document.createElement('span')
+    v.className = 'chip'; v.textContent = Number(d.amount || 0).toFixed(2) + ' 元'
+    row.appendChild(t); row.appendChild(v)
+    box.appendChild(row)
+  })
+}
+var quotaAutoTimer = 0
+function startQuotaAutoRefresh() {
+  if (quotaAutoTimer) return
+  quotaAutoTimer = setInterval(function () {
+    var p = document.getElementById('page-balance')
+    if (p && p.classList.contains('on') && !document.hidden) { try { loadBalance() } catch (e) {} }
+  }, 5 * 60 * 1000)
+}
+startQuotaAutoRefresh()
+
+// 开机自启
   function loadAutoStart() {
     try {
       Promise.resolve(api.autostartGet && api.autostartGet()).then(function (r) {
@@ -2026,10 +2857,11 @@
   // 和风天气：主进程认的字段是 key（不是 apiKey），有效期字段 keyTtlDays，续期靠 renew
   function loadWeather() {
     try {
-      Promise.resolve(api.weatherGetConfig && api.weatherGetConfig()).then(function (w) {
-        w = w || {}
-        if (w.ttlDays) $('wTtl').value = String(w.ttlDays)
-        if (w.city) $('wCity').value = String(w.city)
+    Promise.resolve(api.weatherGetConfig && api.weatherGetConfig()).then(function (w) {
+      w = w || {}
+      $('wHost').value = w.host || ''
+      if (w.ttlDays) $('wTtl').value = String(w.ttlDays)
+      if (w.city) $('wCity').value = String(w.city)
         if (!w.hasKey) { setChip($('wChip'), '未配置', 'warn'); $('wExpiry').textContent = '—'; return }
         if (w.expired) setChip($('wChip'), '已过期', 'bad')
         else setChip($('wChip'), '有效', 'ok')
@@ -2038,13 +2870,15 @@
       }).catch(function () {})
     } catch (e) {}
   }
-  $('btnWSave').addEventListener('click', function () {
-    var key = $('wKey').value.trim()
-    if (!key) { toast('先填天气 API Key'); return }
+$('btnWSave').addEventListener('click', function () {
+  var host = $('wHost').value.trim()
+  var key = $('wKey').value.trim()
+  if (!host) { toast('先填天气 API Host'); return }
+  if (!key) { toast('先填天气 API Key'); return }
     var ttl = Number($('wTtl').value || 7)
     setChip($('wChip'), '保存中…')
     try {
-      Promise.resolve(api.weatherSetConfig && api.weatherSetConfig({ key: key, keyTtlDays: ttl, renew: true })).then(function (r) {
+      Promise.resolve(api.weatherSetConfig && api.weatherSetConfig({ host: host, key: key, keyTtlDays: ttl, renew: true })).then(function (r) {
         if (r && r.ok === false) { setChip($('wChip'), '保存失败', 'bad'); toast('保存失败：' + (r.error || '')); return }
         setChip($('wChip'), '已保存', 'ok'); setChip($('stWeather'), '已配置', 'ok')
         $('wKey').value = ''
@@ -2079,7 +2913,7 @@
       }).catch(function () { toast('保存失败') })
     } catch (e) { toast('保存失败') }
   })
-  $('btnWQuery').addEventListener('click', function () {
+$('btnWQuery').addEventListener('click', function () {
     setChip($('wChip'), '查询中…')
     try {
       Promise.resolve(api.weatherQuery && api.weatherQuery()).then(function (r) {
@@ -2093,11 +2927,26 @@
           toast('天气查询失败：' + ((r && r.error) || '未知'))
         }
       }).catch(function () { setChip($('wChip'), '查询失败', 'bad'); toast('天气查询失败') })
-    } catch (e) { toast('天气查询失败') }
-  })
+} catch (e) { toast('天气查询失败') }
+})
 
-  // —— 概览快捷 ——
-  $('btnRestoreBall').addEventListener('click', function () {
+// 2027-01-02：天气页的「怎么接入」直达 设置 → 接入 API 的天气接入说明
+var wxHowtoBtn = $('btnWxHowto')
+if (wxHowtoBtn) wxHowtoBtn.addEventListener('click', function () {
+  try {
+    var settingsNav = document.querySelector('nav button[data-page="settings"]')
+    if (settingsNav) settingsNav.click()
+    if (typeof setSubTab === 'function') setSubTab('api')
+    var help = $('weatherHelp'); if (help) help.open = true
+    setTimeout(function () {
+      var wb = $('weatherApiBlock')
+      if (wb && wb.scrollIntoView) wb.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    }, 80)
+  } catch (e) {}
+})
+
+// —— 概览快捷 ——
+$('btnRestoreBall').addEventListener('click', function () {
     try { api.restoreFromEdgeBall && api.restoreFromEdgeBall(); toast('已尝试放出宠物') } catch (e) { toast('当前不是球形态') }
   })
   $('btnGoNotes').addEventListener('click', function () {
@@ -2835,11 +3684,13 @@
     noteSeg = seg
     var btns = document.querySelectorAll('.seg')
     for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', btns[i].getAttribute('data-seg') === seg)
-    $('addTitle').textContent = seg === 'todo' ? '新增待办' : '新增便签'
-    $('listTitle').textContent = seg === 'todo' ? '待办' : '便签'
+    $('addTitle').textContent = seg === 'todo' ? '新增待办' : (seg === 'folder' ? '文件夹管理' : '新增便签')
+    $('listTitle').textContent = seg === 'todo' ? '待办' : (seg === 'folder' ? '文件夹管理' : '便签')
     $('addHint').textContent = seg === 'todo'
       ? '待办可以设提醒时间；到点桌宠会弹气泡。'
-      : '便签就是随手记，没有提醒时间。'
+      : (seg === 'folder' ? '把桌面上的文件夹拖到桌宠身上，会自动出现在这里。' : '便签就是随手记，没有提醒时间。')
+    // 文件夹管理 tab：没有“新增”输入框（文件夹只能由拖入创建）
+    if ($('noteAddBlock')) $('noteAddBlock').style.display = seg === 'folder' ? 'none' : ''
     $('dueBtn').style.display = seg === 'todo' ? '' : 'none'
     $('dueClear').style.display = (seg === 'todo' && dueAtValue) ? '' : 'none'
     renderNotes()
@@ -2849,10 +3700,22 @@
       Promise.resolve(api.notesList && api.notesList()).then(function (res) {
         var doc = (res && res.doc) || res || {}
         NOTES = Array.isArray(doc) ? doc : (doc.notes || [])
+        if ($('noteFoldersPath') && res && res.foldersDir) $('noteFoldersPath').textContent = res.foldersDir
         renderNotes()
       }).catch(function () {})
     } catch (e) {}
   }
+  // 2027-01-02 文件夹便签：打开专属文件夹 + 拖入后主进程广播 notes-changed 时刷新列表
+  ;(function initNoteFoldersUi() {
+    var ob = $('btnOpenNoteFolders')
+    if (ob) ob.addEventListener('click', function () {
+      try {
+        if (!api.notesRevealFolders) return
+        api.notesRevealFolders().then(function (r) { toast(r && r.ok ? '已在资源管理器中打开专属文件夹' : ('打开失败：' + ((r && r.error) || ''))) })
+      } catch (e) { toast('打开失败') }
+    })
+    if (api.on) api.on('notes-changed', function () { try { loadNotes() } catch (e) {} })
+  })()
   function notesSave() {
     try {
       Promise.resolve(api.notesSave && api.notesSave(NOTES)).then(function (r) {
@@ -2862,13 +3725,18 @@
   }
   function renderNotes() {
     var box = $('noteList'); box.innerHTML = ''
-    var notesN = NOTES.filter(function (x) { return x.kind !== 'todo' }).length
-    var todoN = NOTES.length - notesN
+    var notesN = NOTES.filter(function (x) { return x.kind !== 'todo' && x.kind !== 'folder' }).length
+    var folderN = NOTES.filter(function (x) { return x.kind === 'folder' }).length
+    var todoN = NOTES.filter(function (x) { return x.kind === 'todo' }).length
     $('segNoteCount').textContent = notesN
     $('segTodoCount').textContent = todoN
-    var list = NOTES.filter(function (x) { return (x.kind === 'todo') === (noteSeg === 'todo') })
+    $('segFolderCount').textContent = folderN
+    var list
+    if (noteSeg === 'todo') list = NOTES.filter(function (x) { return x.kind === 'todo' })
+    else if (noteSeg === 'folder') list = NOTES.filter(function (x) { return x.kind === 'folder' })
+    else list = NOTES.filter(function (x) { return x.kind !== 'todo' && x.kind !== 'folder' })
     if (!list.length) {
-      box.innerHTML = '<p class="hint">' + (noteSeg === 'todo' ? '没有待办。' : '没有便签。') + '</p>'
+      box.innerHTML = '<p class="hint">' + (noteSeg === 'todo' ? '没有待办。' : (noteSeg === 'folder' ? '还没有保存的文件夹，把桌面上的文件夹拖到桌宠身上 -> 自动出现在这里，并可在下面编辑说明。' : '没有便签。')) + '</p>'
       $('noteCount').textContent = ''
       return
     }
@@ -2888,12 +3756,23 @@
       })
       var txt = document.createElement('div')
       txt.className = 'grow'
+      var isFolder = n.kind === 'folder'
       var t = document.createElement('div')
-      t.textContent = n.text || ''
-      t.style.cssText = 'font-size:13px;' + (n.done ? 'text-decoration:line-through;color:#9aa3b8' : '')
-      txt.appendChild(t)
+      if (isFolder) {
+        t.textContent = '📁 ' + (n.folderName || '文件夹')
+        t.style.cssText = 'font-size:13px;font-weight:600;'
+        txt.appendChild(t)
+        var dsc = document.createElement('div')
+        dsc.textContent = n.text ? n.text : '（还没有说明，点编辑写一句）'
+        dsc.style.cssText = 'font-size:12px;color:' + (n.text ? '#44506b' : '#9aa3b8')
+        txt.appendChild(dsc)
+      } else {
+        t.textContent = n.text || ''
+        t.style.cssText = 'font-size:13px;' + (n.done ? 'text-decoration:line-through;color:#9aa3b8' : '')
+        txt.appendChild(t)
+      }
       var meta = []
-      meta.push(n.kind === 'todo' ? '待办' : '便签')
+      meta.push(n.kind === 'todo' ? '待办' : (isFolder ? '文件夹' : '便签'))
       if (n.dueAt) meta.push('提醒 ' + new Date(n.dueAt).toLocaleString('zh-CN', { hour12: false }))
       if (n.repeat && n.repeat !== 'once') meta.push('重复：' + ({ daily: '每天', workday: '工作日', weekly: '每周', monthly: '每月' }[n.repeat] || n.repeat))
       if (meta.length) {
@@ -2909,15 +3788,20 @@
         txt.innerHTML = ''
         var inp = document.createElement('input')
         inp.type = 'text'; inp.value = n.text || ''
+        if (isFolder) inp.placeholder = '给这个文件夹写一句说明…'
         inp.style.cssText = 'width:100%;max-width:420px'
-        var rep = document.createElement('select')
-        rep.style.cssText = 'margin-left:8px;max-width:120px'
-        ;[['once', '不重复'], ['daily', '每天'], ['workday', '工作日'], ['weekly', '每周'], ['monthly', '每月']].forEach(function (o) {
-          var op = document.createElement('option')
-          op.value = o[0]; op.textContent = o[1]
-          if ((n.repeat || 'once') === o[0]) op.selected = true
-          rep.appendChild(op)
-        })
+        // 2027-01-02：便签/文件夹不生成待办提醒的「重复」控件（不是隐藏，是根本不创建）
+        var rep = null
+        if (n.kind === 'todo') {
+          rep = document.createElement('select')
+          rep.style.cssText = 'margin-left:8px;max-width:120px'
+          ;[['once', '不重复'], ['daily', '每天'], ['workday', '工作日'], ['weekly', '每周'], ['monthly', '每月']].forEach(function (o) {
+            var op = document.createElement('option')
+            op.value = o[0]; op.textContent = o[1]
+            if ((n.repeat || 'once') === o[0]) op.selected = true
+            rep.appendChild(op)
+          })
+        }
         var save = document.createElement('button')
         save.className = 'btn'; save.textContent = '保存'
         save.style.cssText = 'margin-left:8px;padding:5px 12px;font-size:12px'
@@ -2926,13 +3810,13 @@
         cancel.style.cssText = 'margin-left:6px;padding:5px 12px;font-size:12px'
         var row2 = document.createElement('div')
         row2.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap'
-        row2.appendChild(inp); row2.appendChild(rep); row2.appendChild(save); row2.appendChild(cancel)
+        row2.appendChild(inp); if (rep) row2.appendChild(rep); row2.appendChild(save); row2.appendChild(cancel)
         txt.appendChild(row2)
         save.addEventListener('click', function () {
           var v = (inp.value || '').trim()
-          if (!v) { toast('内容不能为空'); return }
+          if (!v && !isFolder) { toast('内容不能为空'); return }
           n.text = v
-          n.repeat = rep.value
+          if (rep) n.repeat = rep.value
           n.updatedAt = Date.now()
           notesSave()
           toast('已保存')
@@ -2943,12 +3827,34 @@
       })
       var del = document.createElement('button')
       del.className = 'btn ghost'; del.textContent = '删除'
+      del.title = isFolder ? '删除便签记录和实体文件夹（不可恢复）' : '删除这条记录'
       del.style.cssText = 'flex:0 0 auto;padding:4px 10px;font-size:12px'
       del.addEventListener('click', function () {
+        if (n.kind === 'folder') {
+          // 2027-01-02 用户：文件夹便签的删除 = 连同专属文件夹里的实体文件夹一起删掉
+          if (!api || typeof api.notesDeleteFolder !== 'function') { toast('当前版本不支持删除文件夹'); return }
+          api.notesDeleteFolder(n.id).then(function (r) {
+            if (r && r.ok) { toast('已删除便签记录和文件夹'); loadNotes() }
+            else toast('删除失败：' + ((r && r.error) || ''))
+          }).catch(function () { toast('删除失败') })
+          return
+        }
         NOTES = NOTES.filter(function (x) { return x.id !== n.id })
         notesSave(); renderNotes(); toast('已删除')
       })
-      row.appendChild(chk); row.appendChild(txt); row.appendChild(edit); row.appendChild(del)
+      var openF = null
+      if (isFolder) {
+        openF = document.createElement('button')
+        openF.className = 'btn ghost'
+        openF.textContent = '打开'
+        openF.style.cssText = 'flex:0 0 auto;padding:4px 10px;font-size:12px'
+        openF.addEventListener('click', function () {
+          try { api.notesOpenFolder && api.notesOpenFolder(n.folderPath).then(function (r) { if (r && r.ok === false) toast('打开失败：' + (r.error || '')) }) } catch (e) {}
+        })
+      }
+      row.appendChild(chk); row.appendChild(txt)
+      if (openF) row.appendChild(openF)
+      row.appendChild(edit); row.appendChild(del)
       box.appendChild(row)
     })
   }

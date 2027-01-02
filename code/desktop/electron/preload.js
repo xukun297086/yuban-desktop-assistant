@@ -16,7 +16,7 @@
  *    之间通过预加载脚本以受控 IPC 通道通信，页面脚本不具备直接访问系统 API 的能力。"
  */
 
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 // 允许渲染进程监听的频道白名单（主进程 → 渲染进程方向）
 const ALLOWED_LISTEN_CHANNELS = [
@@ -35,6 +35,8 @@ const ALLOWED_LISTEN_CHANNELS = [
   'widget-cfg',       // 控制台改了音效/音量/气泡：宠物窗口写回挂件控件
   'apply-scale',      // 控制台实时调大小：宠物窗口直接 setScale
   'quotes-rebuild',   // 控制台点了「立即联网重建」：宠物窗口重生成语录池
+  'notes-changed',    // 2027-01-02：拖入文件夹后便签变了 → 控制台刷新便签列表
+  'quota-source-changed',   // 2027-01-02：换了气泡余额显示来源
 ]
 
 contextBridge.exposeInMainWorld('petAPI', {
@@ -121,6 +123,18 @@ contextBridge.exposeInMainWorld('petAPI', {
   balanceState: () => ipcRenderer.invoke('balance-state'),
   // 按天聚合的用量历史（控制台余额曲线用）
   balanceHistory: () => ipcRenderer.invoke('balance-history'),
+  // 2027-01-02：按岛仔方法读本机 WorkBuddy 登录的额度（只读）
+  workbuddyQuotaGet: () => ipcRenderer.invoke('workbuddy-quota-get'),
+  // 2027-01-02：额度来源选择器 + OpenAI(Codex)/豆包 额度
+  quotaSourceGet: () => ipcRenderer.invoke('quota-source-get'),
+  quotaSourceSet: (source) => ipcRenderer.invoke('quota-source-set', String(source || 'deepseek')),
+  quotaDisplayGet: () => ipcRenderer.invoke('quota-display-get'),
+  openaiQuotaGet: () => ipcRenderer.invoke('openai-quota-get'),
+  doubaoQuotaGet: () => ipcRenderer.invoke('doubao-quota-get'),
+  aiQuotaHistoryGet: () => ipcRenderer.invoke('ai-quota-history-get'),
+  doubaoQuotaCookieState: () => ipcRenderer.invoke('doubao-quota-cookie-state'),
+  doubaoQuotaSetCookie: (raw) => ipcRenderer.invoke('doubao-quota-set-cookie', String(raw || '')),
+  doubaoQuotaClearCookie: () => ipcRenderer.invoke('doubao-quota-clear-cookie'),
   // 余额校正：{ day, credits（累计到账）, otherDebits（非调用扣减）, confirmed, revision, action:'reset' }
   balanceCorrect: (payload) => ipcRenderer.invoke('balance-correct', payload || {}),
 
@@ -129,6 +143,13 @@ contextBridge.exposeInMainWorld('petAPI', {
   notesList: () => ipcRenderer.invoke('notes-list'),
   notesSave: (list) => ipcRenderer.invoke('notes-save', Array.isArray(list) ? list : []),
   notesRevealDir: () => ipcRenderer.invoke('notes-reveal-dir'),
+  // 2027-01-02：文件夹便签 —— 拖到宠物身上的文件夹存进便签专属文件夹
+  notesSaveDroppedFolders: (paths) => ipcRenderer.invoke('notes-save-dropped-folders', Array.isArray(paths) ? paths : []),
+  notesOpenFolder: (folderPath) => ipcRenderer.invoke('notes-open-folder', String(folderPath || '')),
+  notesDeleteFolder: (noteId) => ipcRenderer.invoke('notes-delete-folder', String(noteId || '')),
+  notesRevealFolders: () => ipcRenderer.invoke('notes-reveal-folders'),
+  // Electron 32+ 拿拖入文件真实路径要用 webUtils.getPathForFile（File.path 已移除）
+  getPathForFile: (file) => { try { return webUtils.getPathForFile(file) || '' } catch (e) { return '' } },
   // 演示用：立刻触发一次提醒，验证"宠物弹出 + 气泡"这条链路
   notesDemoRemind: () => ipcRenderer.invoke('notes-demo-remind'),
 

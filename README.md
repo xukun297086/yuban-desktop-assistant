@@ -4,12 +4,12 @@
 
 **一只住在 Windows 桌面上的 AI 桌宠：不只陪你聊，还能帮你记便签、定提醒、查天气、查最新信息。**
 
-[![Windows](https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?logo=windows&logoColor=white)](#)
+[![Windows](https://img.shields.io/badge/平台-Windows%20x64-0078D4?logo=windows&logoColor=white)](#)
 [![Electron](https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white)](#)
 [![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vue.js&logoColor=white)](#)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](#)
 
-[🎬 完整演示视频（2 分 08 秒）](media/demo.mp4) · [📺 B 站 48 秒速览](https://www.bilibili.com/video/BV1mvUNzeE9i/) · [📦 下载安装包](../../releases/latest) · [📚 设计与实验文档](docs/08-LLM对话与工具调用.md)
+[🎬 完整演示视频（2 分 08 秒）](media/demo.mp4) · [📺 B 站 48 秒速览](https://www.bilibili.com/video/BV1mvUNzeE9i/) · [📦 下载安装包](../../releases/latest) · [📚 设计与实验文档](docs/08-LLM对话与工具调用.md) · [🆕 更新记录](CHANGELOG.md)
 
 </div>
 
@@ -18,6 +18,27 @@
 ![桌面陪伴 · 快捷设置](media/demo.gif)
 
 > **它是什么？** 一个常驻桌面右下角的透明悬浮助手。上传一张图片就能变成自己的桌宠形象；对话接入 DeepSeek；说一句「明天下午三点提醒我开会」，它会真的写入待办，并在时间到时弹出来提醒。
+
+## 🆕 v0.1.1 更新
+
+本次更新聚焦 **AI 额度总览、各服务的自助接入说明，以及换宠物后的天气卡片适配**。
+
+| 桌宠气泡 · WorkBuddy | AI 额度总览 |
+| --- | --- |
+| ![WorkBuddy 气泡](screenshots/01-workbuddy-bubble.png) | ![AI 额度总览](screenshots/02a-ai-quota-overview.png) |
+| **DeepSeek 展开** | **天气卡片（换宠物后仍在屏幕内）** |
+| ![DeepSeek 明细](screenshots/02c-ai-quota-deepseek.png) | ![天气卡片](screenshots/03a-weather-card.png) |
+| **天气接入：API Host 与逐步说明** | |
+| ![天气接入说明](screenshots/03b-weather-howto.png) | |
+
+- **AI 额度总览**：DeepSeek、WorkBuddy、OpenAI（Codex）、豆包四家可展开卡片；顶部显示「当前气泡显示」摘要，选择框决定气泡显示哪一家。四家的接入步骤都放在「怎么接入这些 AI 额度？」里。
+- **DeepSeek**：按天余额曲线、今日 / 近 7 天 / 近 30 天用量、账本天数、近 30 天用量曲线和最近 7 天明细。
+- **其余三家**：只提供当前值的接口，额外增加本地采样累计——最长保留 7 天余额曲线和 30 天用量；控制台打开额度页时每 5 分钟刷新采样，气泡选中来源每 60 秒刷新。首次使用时没有历史数据，界面会标注「本地」。
+- **天气**：天气接入区补上 API Host 输入框，新增「怎么接入和风天气？」步骤；天气查询页的「怎么接入天气」按钮可直接跳转。桌宠天气卡片改为按宠物图片透明裁边后的**可见边界**定位，并限制在当前屏幕工作区内。
+- **文件夹便签**：拖入文件夹后，在控制台的便签页新增「文件夹管理」，可打开、显示或删除程序保存的副本；原文件夹不受影响。
+- **气泡与额度显示**：气泡排版固定；语录池耗尽时取最久未说的台词；双击宠物换台词和表情。DeepSeek / WorkBuddy 的 `￥` 固定显示，WorkBuddy 余额改用 `1.34k`、`1.28万` 这类紧凑格式。
+
+> 截图使用作者本机的自定义桌宠形象「龙」和演示数据；仓库与安装包**不包含**「龙」「兔子」等自定义角色，安装后默认为小鲸鱼，可在「换形象」里导入自己的图片。截图中城市为石家庄；天气接入图中的个人 API Host 已替换为示例 `abcxyz.qweatherapi.com`。
 
 ## 📖 项目简介
 
@@ -43,10 +64,11 @@
 | **智能对话** | 接入 DeepSeek（OpenAI 兼容接口）；本地规则优先 + 大模型兜底；SSE 流式输出可随时中止；上下文开关与对话历史 |
 | **工具调用** | Function Calling：天气 / 便签 / 待办 / 联网检索 4 个工具；主进程 agent 循环最多回灌 4 轮，参数由系统校验后执行 |
 | **生活助手** | 便签与待办（原子写 JSON、去重、孤儿图片清理）；到点气泡 / 系统通知提醒（精确定时器 + 轮询兜底） |
-| **天气与检索** | 和风天气：实况、24 小时、7 天、空气质量、生活指数、预警；360 搜索为主、Bing 兜底，单轮限次与提示注入防护 |
+| **天气与检索** | 和风天气（需自备 API Host 与 Key）：实况、24 小时、7 天、空气质量、生活指数、预警；桌宠天气卡片按可见宠物边界定位；360 搜索为主、Bing 兜底，单轮限次与提示注入防护 |
 | **陪伴小功能** | 400 条语录池（7 个时段 + 趣味梗，可联网重建）；久坐 / 喝水 / 远眺健康提醒；音效与音量 |
 | **控制台「屿伴」** | 8 个导航页 + 4 个设置子标签；改形象、尺寸、音效、气泡开关后实时下发，与宠物端双向同步 |
 | **余额与记账** | DeepSeek 余额查询、本地记账与余额曲线（保留 90 天明细、365 天归档） |
+| **AI 额度总览（v0.1.1）** | 气泡可选择 DeepSeek / WorkBuddy / OpenAI（Codex）/ 豆包；四家卡片可展开，DeepSeek 展示本地账本曲线与明细，其余三家按本地采样累计用量；每家都有自助接入说明 |
 | **安装与分发** | NSIS 安装包（91.2 MB）：系统托盘、单实例、开机自启、窗口记忆、覆盖安装保留用户数据 |
 
 ## 🎬 演示视频与截图
@@ -130,22 +152,27 @@ flowchart LR
 
 ## 📦 下载安装
 
-**系统要求**：Windows 10 及以上（x64）。
+**构建目标**：Windows x64（NSIS 安装包，按当前用户安装，可修改安装目录）。
 
-1. 打开本仓库的 [Releases](../../releases) 页面，下载最新 `yuban-v0.1.0-windows-x64-setup.zip`；
-2. 解压后双击 `屿伴_安装包_v0.1.0.exe`，按向导弹完成安装（桌面和开始菜单会出现「屿伴」快捷方式）；
+> **实际测试范围（v0.1.1）**：只在一台 **Windows 11 家庭版中文版 x64、1440×852、200% 缩放**的机器上做了安装和功能实测。v0.1.0 的 AI 额度页、天气卡片和接入说明在本机做过功能测试；v0.1.1 在此基础上修改 WorkBuddy 文案、升级版本号后重新构建，已在本机覆盖安装、启动并核对关键文件。**没有在第二台电脑、Windows 10、其他 DPI、多显示器或全新用户配置上实测**，不能保证所有电脑都完全适配。通常 Windows 10/11 x64 可以安装和启动；如遇问题请在 Issues 附上系统版本、分辨率/缩放和错误信息。
+
+1. 打开本仓库的 [Releases](../../releases) 页面，下载最新 `屿伴_v0.1.1_安装包.zip`；
+2. 解压后双击 `屿伴_安装包_v0.1.1.exe`，按向导完成安装（桌面和开始菜单会出现「屿伴」快捷方式）；
 3. 安装包未做代码签名，若 Windows 提示「未知发布者」，点「更多信息 → 仍要运行」即可。
 
 **首次启动**：桌宠出现在屏幕右下角，控制台自动打开。
 - 对话需要 API Key：**控制台 → 设置 → 接入 API → 填入 DeepSeek API Key**（或在桌宠齿轮 → 对话设置中填入）；Key 为本机自填，**仓库不包含任何 Key**；
 - 不配置 Key 时，本地规则（时间、天气、待办提醒等）仍可使用；
-- 天气使用和风天气、复杂抠图使用百度智能云，均需在对应服务开通后配置。
+- 天气需要**自己的**和风天气 API Host 和 API Key：用浏览器打开 `dev.qweather.com` 注册、创建项目后获取，在 **控制台 → 设置 → 接入 API → 天气** 填写；页内有「怎么接入和风天气？」逐步说明；
+- AI 额度需要用户自己在本机接入：**DeepSeek** 用自己的 API Key；**WorkBuddy** 需先安装岛仔并在岛仔「AI 额度」里连接 WorkBuddy（也兼容旧版 WorkBuddy 桌面端明文登录，**新版 WorkBuddy 桌面端加密的 accessToken 本程序读不了**）；**OpenAI（Codex）** 需本机登录 Codex CLI 且网络能访问 `chatgpt.com`；**豆包** 需从浏览器复制包含 `sessionid` 的 Cookie。控制台「余额曲线」顶部的「怎么接入这些 AI 额度？」有逐步说明；
+- 复杂抠图使用百度智能云，需在对应服务开通后配置；
+- 不要在公开 Issue 里粘贴 API Key、Cookie 或带个人 API Host 的完整截图。
 
 **数据位置**：`%APPDATA%\aigc-desktop-pet`（便签、待办、记账、配置）。卸载默认保留用户数据；托盘图标右键「退出屿伴」才是彻底退出，直接关窗口只会收进托盘。
 
 ## 🛠 从源码运行
 
-环境：Windows 10/11 x64，Node.js 20+（推荐 22）。仓库内的 `.npmrc` 已配置国内 Electron 镜像。
+环境：Windows x64（本版在 Windows 11 x64 实测），Node.js 20+（推荐 22）。仓库内的 `.npmrc` 已配置国内 Electron 镜像，网络可直连 GitHub 时可按需替换或删除。
 
 ```bash
 git clone https://github.com/xukun297086/yuban-desktop-assistant.git
@@ -174,6 +201,8 @@ node scripts/test-parse-partial.js
 ```text
 .
 ├─ README.md
+├─ CHANGELOG.md                 版本更新记录
+├─ screenshots/                v0.1.1 发布用截图（5 张）
 ├─ code/
 │  └─ desktop/                 Electron 桌面端源码
 │     ├─ electron/            main.js（主进程）、preload.js（IPC 白名单桥）
@@ -209,6 +238,11 @@ node scripts/test-parse-partial.js
 - 桌宠形象以静态图片为主，暂无骨骼动画与表情联动。
 - 评测用例规模较小（22 条），尚未与其他方案做横向对比。
 - 仅支持 Windows x64；安装包未签名；数据存本机 JSON，无云同步。
+- **适配验证有限**：只在一台 Windows 11 x64、1440×852 / 200% 缩放的机器上实测；Windows 10、第二台电脑、其他缩放/DPI、多显示器、全新用户配置和长时间运行尚未验证。
+- **WorkBuddy 依赖岛仔**：新版 WorkBuddy 桌面端使用加密的 `accessToken`，本程序无法直接读取；需要先安装岛仔并在其 AI 额度里连接 WorkBuddy。
+- **自定义角色不随包分发**：截图中的「龙」「兔子」来自作者本机的图库，安装包只带默认形象和内置素材；请在桌宠里导入自己的图片。
+- **AI 额度历史是本地采样**：WorkBuddy / OpenAI / 豆包首次使用时没有服务端历史曲线，累计从本版本开始；界面标明「本地」。
+- **无自动更新**：新版需要在 GitHub Releases 手动下载并覆盖安装；用户数据在 `%APPDATA%\aigc-desktop-pet`，默认保留。
 
 ## 📝 版权与致谢
 

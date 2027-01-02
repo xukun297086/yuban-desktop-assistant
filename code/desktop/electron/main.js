@@ -18,7 +18,7 @@ const net = require('net')
 const fs = require('fs')
 const crypto = require('crypto')
 
-const { spawn } = require('child_process')
+const { spawn, execFile } = require('child_process')
 const os = require('os')
 const electronApi = require('electron')
 const { app, BrowserWindow, Menu, Tray, screen, globalShortcut, ipcMain, dialog, shell } = electronApi
@@ -3516,7 +3516,15 @@ ipcMain.handle('balance-history', () => {
   try {
     const led = readUsageLedger()
     const keys = Object.keys(led.days || {})
-    const days = keys.map((d) => ({ day: d, amount: usageSummary(led, d).amount }))
+      const days = keys.map((d) => {
+        const row = (led.days && led.days[d]) || {}
+        return {
+          day: d,
+          amount: usageSummary(led, d).amount,
+          balance: row.lastUnits !== undefined && row.lastUnits !== null ? unitsMoney(row.lastUnits) : null,
+          lastAt: row.lastAt || null,
+        }
+      })
       .sort((a, b) => (a.day < b.day ? -1 : 1))
     return { ok: true, days: days, currency: led.currency || 'CNY', lastBalance: led.lastBalance }
   } catch (e) {
@@ -3641,6 +3649,696 @@ ipcMain.handle('balance-correct', (_e, payload) => {
 })
 
 // ---------------------------------------------------------------------------
+// AI 额度兼容 —— 按岛仔的方法：读取本机客户端登录，查询官方额度接口（只读）
+//   第一期：WorkBuddy（本地客户端登录类）。
+//   登录来源（只读，不改写任何客户端文件）：
+//     A. 岛仔已保存的 WorkBuddy 会话 %APPDATA%\Daozai\credentials\workbuddy-<slot>.bin
+//        （DPAPI 加密，只在内存里解密；slot 从 %APPDATA%\Daozai\ai-quota.json 取）
+//     B. WorkBuddy 桌面端 .workbuddy\auth\workbuddy-desktop.info（只有 accessToken 是明文字符串时才可用）
+//   官方接口：POST <origin>/billing/meter/get-user-resource-summary
+//     Headers: Authorization: Bearer <accessToken>, X-User-Id, X-Domain
+//   解析（与岛仔 workbuddy_quota.rs 相同）：
+//     data.Packages[].CycleRemainCapacity 求和 = 剩余积分；CreditGroups 作明细
+//   凭据永远不出主进程、不写日志、不写入缓存（缓存只记额度快照）
+// ---------------------------------------------------------------------------
+const wbQuotaCacheFile = () => path.join(petDataDir(), 'workbuddy-quota-cache.json')
+
+function readWbQuotaCache() {
+  try {
+    const j = JSON.parse(fs.readFileSync(wbQuotaCacheFile(), 'utf8'))
+    if (j && j.accounts && typeof j.accounts === 'object') return j
+  } catch (e) {}
+  return { version: 1, updatedAt: null, accounts: {} }
+}
+function writeWbQuotaCache(doc) {
+  try {
+    fs.mkdirSync(petDataDir(), { recursive: true })
+    fs.writeFileSync(wbQuotaCacheFile(), JSON.stringify(doc, null, 2), 'utf8')
+  } catch (e) {}
+}
+function dpapiUnprotectJson(file) {
+  return new Promise((resolve, reject) => {
+    const ps = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $b=[IO.File]::ReadAllBytes($env:WB_DPAPI_FILE); $p=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($p))"
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      env: Object.assign({}, process.env, { WB_DPAPI_FILE: file }),
+      windowsHide: true, timeout: 15000, maxBuffer: 4 * 1024 * 1024,
+    }, (err, stdout) => {
+      if (err) { reject(new Error('无法读取 Windows 安全保存的 WorkBuddy 登录')); return }
+      try { resolve(JSON.parse(Buffer.from(String(stdout).trim(), 'base64').toString('utf8'))) }
+      catch (e) { reject(new Error('WorkBuddy 登录会话格式无效')) }
+    })
+  })
+}
+function listWorkBuddySessions() {
+  const out = []
+  const seen = {}
+  const dz = String(process.env.DAOZAI_DATA_DIR || '').trim() || path.join(app.getPath('appData'), 'Daozai')
+  let cfg = null
+  try { cfg = JSON.parse(fs.readFileSync(path.join(dz, 'ai-quota.json'), 'utf8')) } catch (e) {}
+  if (cfg && Array.isArray(cfg.accounts)) {
+    for (const a of cfg.accounts) {
+      if (!a || a.provider !== 'WorkBuddy') continue
+      const slot = String(a.slot || '')
+      if (!/^[a-f0-9]{64}$/i.test(slot)) continue
+      const file = path.join(dz, 'credentials', 'workbuddy-' + slot + '.bin')
+      if (!fs.existsSync(file)) continue
+      seen[slot] = true
+      out.push({ slot, alias: String(a.alias || '').trim() || 'WorkBuddy', file, kind: 'daozai' })
+    }
+  }
+  try {
+    const dir = path.join(dz, 'credentials')
+    for (const name of fs.readdirSync(dir)) {
+      const m = /^workbuddy-([a-f0-9]{64})\.bin$/i.exec(name)
+      if (!m || seen[m[1]]) continue
+      seen[m[1]] = true
+      out.push({ slot: m[1], alias: 'WorkBuddy', file: path.join(dir, name), kind: 'daozai' })
+    }
+  } catch (e) {}
+  // 桌面端旧/明文格式：只有 accessToken 是字符串才有用（新版已加密成对象，会跳过）
+  const localCandidates = [
+    path.join(os.homedir(), '.workbuddy', 'auth', 'workbuddy-desktop.info'),
+    path.join(process.env.LOCALAPPDATA || '', 'CodeBuddyExtension', 'Data', 'Public', 'auth', 'workbuddy-desktop.info'),
+  ]
+  for (const f of localCandidates) {
+    try {
+      if (!fs.existsSync(f)) continue
+      const j = JSON.parse(fs.readFileSync(f, 'utf8'))
+      const at = j && j.auth && j.auth.accessToken
+      const uid = j && j.account && j.account.uid
+      if (typeof at === 'string' && at && uid && !j.account.isCurrentOneIdEnterprise) {
+        out.push({ slot: 'local-' + String(uid).slice(0, 24), alias: 'WorkBuddy 桌面端', kind: 'local', session: { origin: 'https://www.codebuddy.cn', auth: { accessToken: at, uid: String(uid), domain: String((j.auth && j.auth.domain) || 'www.codebuddy.cn') }, cookie: '' } })
+      }
+    } catch (e) {}
+  }
+  return out
+}
+function wbNum(v) {
+  const n = typeof v === 'number' ? v : Number(v)
+  if (!Number.isFinite(n) || n < 0) throw new Error('积分余额字段无效')
+  return n
+}
+function parseWorkBuddyQuota(j) {
+  if (!j || Number(j.code) !== 0) throw new Error('WorkBuddy 积分接口暂未返回结果，请稍后重试')
+  const d = j.data || {}
+  if (!Array.isArray(d.Packages)) throw new Error('积分接口缺少资源包数据')
+  let remaining = 0, used = 0, total = 0
+  for (const r of d.Packages) {
+    const rem = wbNum(r.CycleRemainCapacity)
+    remaining += rem
+    if (r.CycleUsedCapacity !== undefined) used += wbNum(r.CycleUsedCapacity)
+    if (r.CycleTotalCapacity !== undefined) total += wbNum(r.CycleTotalCapacity)
+  }
+  const kindLabel = { plan_base: '套餐基础积分', plan_bonus: '套餐赠送积分', addon: '购买积分', benefit: '平台奖励积分', model_exclusive: '模型专属积分' }
+  const packages = []
+  if (Array.isArray(d.CreditGroups)) {
+    for (const g of d.CreditGroups) {
+      let rem = 0
+      try { rem = wbNum(g.CycleRemainCapacity) } catch (e) { continue }
+      if (rem > 0) packages.push({ label: String(g.Name || kindLabel[g.Kind] || g.Kind || '积分'), remaining: rem })
+    }
+  }
+  return { remaining, used, total, plan: String(d.SubscriptionPackageName || ''), packages }
+}
+function workBuddyQuotaFetchOne(sess) {
+  return (async () => {
+    let s
+    if (sess.kind === 'daozai') s = await dpapiUnprotectJson(sess.file)
+    else s = sess.session
+    const origin = String((s && s.origin) || 'https://www.codebuddy.cn').replace(/\/+$/, '')
+    let u
+    try { u = new URL(origin) } catch (e) { throw new Error('WorkBuddy 登录来源无效') }
+    if (u.protocol !== 'https:' || (u.hostname !== 'www.codebuddy.cn' && u.hostname !== 'www.workbuddy.cn')) throw new Error('WorkBuddy 登录来源无效')
+    const auth = (s && s.auth) || {}
+    const token = typeof auth.accessToken === 'string' ? auth.accessToken : ''
+    if (!token) throw new Error('WorkBuddy 登录已加密或不完整，请重新连接 WorkBuddy')
+    const headers = {
+      Authorization: 'Bearer ' + token,
+      'X-User-Id': String(auth.uid || ''),
+      'X-Domain': String(auth.domain || u.hostname),
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': String(s.ua || 'aigc-desktop-pet/1.0'),
+    }
+    if (typeof s.cookie === 'string' && s.cookie) headers.Cookie = s.cookie
+    let res
+    try {
+      res = await fetch(origin + '/billing/meter/get-user-resource-summary', { method: 'POST', headers, body: '{}', redirect: 'error', signal: AbortSignal.timeout(12000) })
+    } catch (e) { throw new Error('无法连接 WorkBuddy 官网，请稍后重试') }
+    if (res.status === 401 || res.status === 403) throw new Error('WorkBuddy 登录已过期，请重新连接 WorkBuddy')
+    if (!res.ok) throw new Error('WorkBuddy 官网返回 ' + res.status + '，请稍后重试')
+    const text = await res.text()
+    if (text.length > 2 * 1024 * 1024) throw new Error('WorkBuddy 官网返回了无效数据')
+    let j
+    try { j = JSON.parse(text) } catch (e) { throw new Error('WorkBuddy 官网返回了无效数据') }
+    const q = parseWorkBuddyQuota(j)
+    q.source = sess.kind === 'daozai' ? '岛仔已连接 · WorkBuddy 登录' : 'WorkBuddy 桌面端登录'
+    q.at = Date.now()
+    return q
+  })()
+}
+let wbQuotaInFlight = null
+function workBuddyQuotaGet() {
+  if (wbQuotaInFlight) return wbQuotaInFlight
+  wbQuotaInFlight = (async () => {
+    try {
+      const sess = listWorkBuddySessions()
+      if (!sess.length) return { ok: false, error: '没有找到 WorkBuddy 本地登录（岛仔的 WorkBuddy 账号或 WorkBuddy 桌面端）', accounts: [] }
+      const cache = readWbQuotaCache()
+      if (!cache.accounts || typeof cache.accounts !== 'object') cache.accounts = {}
+      const accounts = []
+      for (const x of sess) {
+        try {
+          const q = await workBuddyQuotaFetchOne(x)
+          accounts.push(Object.assign({ ok: true, slot: x.slot, alias: x.alias }, q))
+          cache.accounts[x.slot] = { alias: x.alias, remaining: q.remaining, used: q.used, total: q.total, plan: q.plan, packages: q.packages, at: q.at, source: q.source }
+        } catch (e) {
+          accounts.push({ ok: false, slot: x.slot, alias: x.alias, error: String((e && e.message) || e), cached: cache.accounts[x.slot] || null })
+        }
+    }
+    cache.updatedAt = Date.now()
+    writeWbQuotaCache(cache)
+    const firstOk = accounts.find((x) => x.ok)
+    if (firstOk) recordQuotaHistory('workbuddy', { at: firstOk.at, remaining: firstOk.remaining, ref: firstOk.slot || 'workbuddy' })
+    return { ok: accounts.some((x) => x.ok), at: Date.now(), accounts }
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e), accounts: [] }
+    }
+  })().finally(() => { wbQuotaInFlight = null })
+  return wbQuotaInFlight
+}
+ipcMain.handle('workbuddy-quota-get', () => workBuddyQuotaGet())
+
+// ---------------------------------------------------------------------------
+// 额度来源选择器（宠物气泡里余额行显示哪个）
+//   pet-data/quota-source.json : { source: 'deepseek' | 'workbuddy' | 'doubao' | 'openai' }
+// ---------------------------------------------------------------------------
+const QUOTA_SOURCE_LIST = [
+  { id: 'deepseek', label: 'DeepSeek 余额' },
+  { id: 'workbuddy', label: 'WorkBuddy 积分' },
+  { id: 'openai', label: 'OpenAI（Codex）额度' },
+  { id: 'doubao', label: '豆包额度' },
+]
+const quotaSourceFile = () => path.join(petDataDir(), 'quota-source.json')
+function readQuotaSource() {
+  try {
+    const j = JSON.parse(fs.readFileSync(quotaSourceFile(), 'utf8'))
+    if (j && QUOTA_SOURCE_LIST.some((x) => x.id === j.source)) return j.source
+  } catch (e) {}
+  return 'deepseek'
+}
+function writeQuotaSource(source) {
+  try {
+    fs.mkdirSync(petDataDir(), { recursive: true })
+    fs.writeFileSync(quotaSourceFile(), JSON.stringify({ source, updatedAt: Date.now() }), 'utf8')
+  } catch (e) {}
+}
+ipcMain.handle('quota-source-get', () => ({ ok: true, source: readQuotaSource(), options: QUOTA_SOURCE_LIST }))
+ipcMain.handle('quota-source-set', (_e, source) => {
+  const s = String(source || 'deepseek')
+  if (!QUOTA_SOURCE_LIST.some((x) => x.id === s)) return { ok: false, error: '未知的额度来源' }
+  writeQuotaSource(s)
+  try {
+    for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('quota-source-changed', { source: s }) } catch (e) {} }
+  } catch (e) {}
+  console.log('[额度] 气泡余额显示来源 → ' + s)
+  return { ok: true, source: s }
+})
+
+// ---------------------------------------------------------------------------
+// AI 额度历史采样（WorkBuddy / OpenAI / 豆包）
+//   这些接口只返回当前额度；为「余额曲线」按本机采样时间累计历史。
+//   只存额度和时间，不存 Key / Cookie / token。
+//   文件：pet-data/quota-usage-history.json
+//   DeepSeek 不在这里采样，直接使用已有的 deepseek-usage.json 账本。
+// ---------------------------------------------------------------------------
+const quotaUsageHistoryFile = () => path.join(petDataDir(), 'quota-usage-history.json')
+const QUOTA_HISTORY_POINT_GAP_MS = 5 * 60 * 1000     // 曲线最多每 5 分钟留一个点
+const QUOTA_HISTORY_KEEP_POINT_DAYS = 7             // 曲线保留 7 天
+const QUOTA_HISTORY_KEEP_DAY_DAYS = 30              // 每日用量保留 30 天
+
+function quotaHistoryKind(source) { return source === 'workbuddy' ? 'credits' : 'percent' }
+function emptyQuotaUsageHistory() { return { version: 1, providers: {}, updatedAt: null } }
+function readQuotaUsageHistory() {
+  try {
+    const j = JSON.parse(fs.readFileSync(quotaUsageHistoryFile(), 'utf8').replace(/^\uFEFF/, ''))
+    if (j && j.providers && typeof j.providers === 'object') return j
+  } catch (e) {}
+  return emptyQuotaUsageHistory()
+}
+function writeQuotaUsageHistory(doc) {
+  try {
+    fs.mkdirSync(petDataDir(), { recursive: true })
+    const tmp = quotaUsageHistoryFile() + '.tmp-' + process.pid
+    fs.writeFileSync(tmp, JSON.stringify(doc), 'utf8')
+    fs.renameSync(tmp, quotaUsageHistoryFile())
+  } catch (e) {
+    console.warn('[额度历史] 保存失败：' + ((e && e.message) || e))
+  }
+}
+function buildQuotaHistoryViewFrom(p, at) {
+  const now = Number(at) || Date.now()
+  const day = balanceDayKey(now)
+  const points = (p && Array.isArray(p.points) ? p.points : [])
+    .filter((x) => x && Number.isFinite(Number(x.remaining)) && Number.isFinite(Number(x.at)))
+    .map((x) => ({ at: Number(x.at), remaining: Number(x.remaining) }))
+    .sort((a, b) => a.at - b.at)
+  const dayRows = (p && p.days && typeof p.days === 'object' ? p.days : {})
+  const todayRow = dayRows[day] || { used: 0, samples: 0 }
+  const days = Object.keys(dayRows).filter((d) => dayRows[d] && typeof dayRows[d] === 'object')
+    .sort()
+    .map((d) => ({ day: d, used: Number(dayRows[d].used) || 0, samples: Number(dayRows[d].samples) || 0 }))
+  const sumRange = (fromDay) => days.reduce((acc, x) => (x.day >= fromDay && x.day <= day ? acc + x.used : acc), 0)
+  return {
+    kind: String((p && p.kind) || ''),
+    points,
+    days,
+    today: Number(todayRow.used) || 0,
+    todaySamples: Number(todayRow.samples) || 0,
+    last7: sumRange(balanceDayAdd(day, -6)),
+    last30: sumRange(balanceDayAdd(day, -29)),
+    firstAt: points.length ? points[0].at : (days.length ? Date.parse(days[0].day + 'T00:00:00+08:00') : null),
+    updatedAt: p && p.updatedAt ? Number(p.updatedAt) : null,
+    day,
+  }
+}
+function buildQuotaHistoryView(source) {
+  const p = readQuotaUsageHistory().providers[source] ||
+    { kind: quotaHistoryKind(source), points: [], days: {}, last: null, updatedAt: null }
+  return buildQuotaHistoryViewFrom(p, Date.now())
+}
+function recordQuotaHistory(source, snap) {
+  try {
+    const at = Number(snap && snap.at) || Date.now()
+    const day = balanceDayKey(at)
+    const doc = readQuotaUsageHistory()
+    let p = doc.providers[source]
+    if (!p || typeof p !== 'object') p = doc.providers[source] = { kind: quotaHistoryKind(source), points: [], days: {}, last: null, updatedAt: null }
+    p.kind = quotaHistoryKind(source)
+    if (!Array.isArray(p.points)) p.points = []
+    if (!p.days || typeof p.days !== 'object') p.days = {}
+    if (!p.days[day]) p.days[day] = { used: 0, samples: 0 }
+    const row = p.days[day]
+    const prev = p.last && typeof p.last === 'object' ? p.last : null
+    // 今日用量 = 同一天内连续两次采样的正值差；上升（重置/到账）不计为负用量。
+    if (prev && prev.day === day && String(prev.ref || '') === String(snap.ref || '')) {
+      let delta = Number(prev.remaining) - Number(snap.remaining)
+      if (snap.resetAt !== undefined && prev.resetAt !== undefined && snap.resetAt !== prev.resetAt) delta = 0
+      if (Number.isFinite(delta) && delta > 0) row.used = Number(row.used || 0) + delta
+    }
+    row.samples = Number(row.samples || 0) + 1
+    const lastPoint = p.points.length ? p.points[p.points.length - 1] : null
+    const newDay = !prev || prev.day !== day
+    const increased = !!prev && Number(snap.remaining) > Number(prev.remaining) + 1e-6
+    if (!lastPoint || newDay || at - Number(lastPoint.at || 0) >= QUOTA_HISTORY_POINT_GAP_MS || increased) {
+      p.points.push({ at, remaining: Number(snap.remaining) })
+    }
+    p.last = { at, day, ref: String(snap.ref || ''), remaining: Number(snap.remaining) }
+    if (snap.resetAt !== undefined) p.last.resetAt = snap.resetAt
+    const pointCut = at - QUOTA_HISTORY_KEEP_POINT_DAYS * 86400000
+    p.points = p.points.filter((x) => x && Number(x.at) >= pointCut && Number.isFinite(Number(x.remaining)))
+    if (p.points.length > 4000) p.points = p.points.slice(-4000)
+    const dayCut = balanceDayAdd(day, -QUOTA_HISTORY_KEEP_DAY_DAYS)
+    for (const d of Object.keys(p.days)) if (d < dayCut) delete p.days[d]
+    p.updatedAt = at
+    doc.updatedAt = at
+    writeQuotaUsageHistory(doc)
+  } catch (e) {
+    console.warn('[额度历史] 记录失败：' + ((e && e.message) || e))
+  }
+}
+ipcMain.handle('ai-quota-history-get', () => {
+  try {
+    const doc = readQuotaUsageHistory()
+    const providers = {}
+    for (const source of ['workbuddy', 'openai', 'doubao']) {
+      const p = doc.providers[source] || { kind: quotaHistoryKind(source), points: [], days: {}, last: null, updatedAt: null }
+      providers[source] = buildQuotaHistoryViewFrom(p, Date.now())
+    }
+    return { ok: true, at: Date.now(), providers }
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e), providers: {} }
+  }
+})
+
+// ---------------------------------------------------------------------------
+// OpenAI（Codex 订阅额度）—— 按岛仔方法读 Codex 的本地登录 auth.json
+//   auth.json: { tokens: { access_token, account_id, ... } } （或 a​uth_json 嵌套）
+//   GET https://chatgpt.com/backend-api/wham/usage
+//     Authorization: Bearer <access_token> + ChatGPT-Account-Id: <account_id>
+//   解析 rate_limit.primary_window / secondary_window 的 used_percent 与 limit_window_seconds
+// ---------------------------------------------------------------------------
+function findCodexAuthFile() {
+  const cands = []
+  if (String(process.env.CODEX_HOME || '').trim()) cands.push(path.join(process.env.CODEX_HOME, 'auth.json'))
+  cands.push(path.join(os.homedir(), '.codex', 'auth.json'))
+  for (const f of cands) { try { if (fs.statSync(f).isFile()) return f } catch (e) {} }
+  return ''
+}
+function decodeJwtClaims(tok) {
+  try {
+    const seg = String(tok || '').split('.')[1]
+    if (!seg) return {}
+    return JSON.parse(Buffer.from(seg.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')) || {}
+  } catch (e) { return {} }
+}
+function quotaCadence(sec) {
+  if (sec === 18000) return '5 小时'
+  if (sec === 604800) return '本周'
+  if (sec === 86400) return '今日'
+  if (sec > 0 && sec % 86400 === 0) return (sec / 86400) + ' 天'
+  if (sec > 0 && sec % 3600 === 0) return (sec / 3600) + ' 小时'
+  return '额度'
+}
+function quotaNumOrNull(v) {
+  if (v === null || v === undefined || v === '') return null
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/,/g, '').trim())
+  return Number.isFinite(n) ? n : null
+}
+function parseCodexWindow(w) {
+  if (!w || typeof w !== 'object') return null
+  const used = quotaNumOrNull(w.used_percent)
+  if (used === null) return null
+  const sec = quotaNumOrNull(w.limit_window_seconds)
+  const resetRaw = quotaNumOrNull(w.reset_at)
+  return {
+    label: quotaCadence(sec),
+    seconds: sec,
+    remaining: Math.max(0, Math.min(100, 100 - used)),
+    resetAt: resetRaw ? (resetRaw >= 1e11 ? resetRaw : resetRaw * 1000) : null,
+  }
+}
+async function openaiQuotaGet() {
+  try {
+    const file = findCodexAuthFile()
+    if (!file) return { ok: false, provider: 'openai', error: '未检测到 Codex 登录（%USERPROFILE%\\.codex\\auth.json），请先登录 Codex CLI' }
+    let j
+    try { j = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) } catch (e) { return { ok: false, provider: 'openai', error: 'Codex 登录文件不是有效 JSON' } }
+    const root = j && j.auth_json ? j.auth_json : j
+    const tokens = root && root.tokens ? root.tokens : (root || {})
+    let token = typeof tokens.access_token === 'string' ? tokens.access_token : (typeof root.access_token === 'string' ? root.access_token : '')
+    token = token.trim()
+    if (!token) return { ok: false, provider: 'openai', error: 'Codex 登录文件里没有 access_token，请重新登录 Codex' }
+    const claims = decodeJwtClaims(token)
+    const idClaims = (claims && claims['https://api.openai.com/auth']) || {}
+    const accountId = String(tokens.account_id || root.account_id || idClaims.chatgpt_account_id || '')
+    const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json', 'User-Agent': 'codex-cli/aigc-desktop-pet' }
+    if (accountId) headers['ChatGPT-Account-Id'] = accountId
+    let res
+    try { res = await fetch('https://chatgpt.com/backend-api/wham/usage', { method: 'GET', headers, redirect: 'error', signal: AbortSignal.timeout(15000) }) }
+    catch (e) { return { ok: false, provider: 'openai', error: '无法连接 OpenAI/Codex 额度服务（网络或代理问题）' } }
+    if (res.status === 401 || res.status === 403) return { ok: false, provider: 'openai', error: 'OpenAI/Codex 登录已失效，请在 Codex 重新登录' }
+    if (res.status === 429) return { ok: false, provider: 'openai', error: 'OpenAI/Codex 请求过于频繁，稍后再试' }
+    if (!res.ok) return { ok: false, provider: 'openai', error: 'OpenAI/Codex 额度服务暂不可用（' + res.status + '）' }
+    const text = await res.text()
+    if (text.length > 2 * 1024 * 1024) return { ok: false, provider: 'openai', error: 'OpenAI/Codex 返回了无效数据' }
+    let data
+    try { data = JSON.parse(text) } catch (e) { return { ok: false, provider: 'openai', error: 'OpenAI/Codex 没有返回有效的额度数据' } }
+    const rate = data && data.rate_limit
+    if (!rate || typeof rate !== 'object') return { ok: false, provider: 'openai', error: '服务没有返回额度信息（可能尚未纳入订阅额度）' }
+    const windows = []
+    for (const k of ['primary_window', 'secondary_window']) {
+      const w = parseCodexWindow(rate[k])
+      if (w) windows.push(w)
+    }
+    if (Array.isArray(data.additional_rate_limits)) {
+      for (const a of data.additional_rate_limits) {
+        const wr = a && a.rate_limit
+        if (!wr) continue
+        for (const k of ['primary_window', 'secondary_window']) {
+          const w = parseCodexWindow(wr[k])
+          if (w) { w.label = String(a.limit_name || a.limit_id || '额外') + ' · ' + w.label; w.extra = true; windows.push(w) }
+        }
+      }
+    }
+    if (!windows.length) return { ok: false, provider: 'openai', error: '服务未提供周期额度' }
+    const primary = windows.filter((w) => !w.extra).sort((a, b) => (a.seconds || 0) - (b.seconds || 0))
+    const histWindows = (primary.length ? primary : windows).slice().sort((a, b) => Number(a.remaining) - Number(b.remaining) || (a.seconds || 0) - (b.seconds || 0))
+    if (histWindows[0]) recordQuotaHistory('openai', { at: Date.now(), remaining: histWindows[0].remaining, ref: accountId || 'openai', resetAt: histWindows[0].resetAt })
+    return { ok: true, provider: 'openai', plan: String(data.plan_type || ''), windows: primary.length ? primary : windows, extra: windows.filter((w) => w.extra), at: Date.now() }
+  } catch (e) { return { ok: false, provider: 'openai', error: String((e && e.message) || e) } }
+}
+
+// ---------------------------------------------------------------------------
+// 豆包（网页会员 5 小时 / 每周 / 活动额度）—— 按岛仔方法，需要 Cookie（手动粘贴）
+//   Cookie 用当前 Windows 用户的 DPAPI 加密后保存在 pet-data/doubao-cookie.json；接口是官方网页会员额度接口
+//   POST https://www.doubao.com/alice/commerce/sale/subscription/quota/summary/
+//     Cookie + Origin/Referer；body {"product_line":"membership"}
+// ---------------------------------------------------------------------------
+const DOUBAO_QUOTA_URL = 'https://www.doubao.com/alice/commerce/sale/subscription/quota/summary/'
+const doubaoCookieFile = () => path.join(petDataDir(), 'doubao-cookie.json')
+let doubaoCookieCache = null          // null=还没读；''=没配置
+// DPAPI 文本加解密：数据只走子进程 stdin/stdout，不进命令行参数
+function dpapiTextTransform(action, input) {
+  return new Promise((resolve, reject) => {
+    const protect = action === 'protect'
+    const ps = protect
+      ? "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $t=[Console]::In.ReadToEnd(); $p=[Text.Encoding]::UTF8.GetBytes($t); $b=[Security.Cryptography.ProtectedData]::Protect($p,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($b))"
+      : "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $t=[Console]::In.ReadToEnd().Trim(); $b=[Convert]::FromBase64String($t); $p=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Text.Encoding]::UTF8.GetString($p))"
+    const cp = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    let out = '', err = '', done = false
+    const timer = setTimeout(() => {
+      if (done) return
+      done = true
+      try { cp.kill() } catch (e) {}
+      reject(new Error('Windows 安全保存操作超时'))
+    }, 15000)
+    cp.stdout.on('data', (d) => { out += d.toString('utf8') })
+    cp.stderr.on('data', (d) => { err += d.toString('utf8') })
+    cp.on('error', (e) => {
+      if (done) return
+      done = true; clearTimeout(timer)
+      reject(e)
+    })
+    cp.on('close', (code) => {
+      if (done) return
+      done = true; clearTimeout(timer)
+      if (code !== 0) reject(new Error(String(err || 'Windows 安全保存操作失败').trim().slice(0, 200)))
+      else resolve(out)
+    })
+    try { cp.stdin.end(String(input)) } catch (e) {}
+  })
+}
+async function readDoubaoCookie() {
+  if (doubaoCookieCache !== null) return doubaoCookieCache
+  try {
+    const j = JSON.parse(fs.readFileSync(doubaoCookieFile(), 'utf8').replace(/^\uFEFF/, ''))
+    if (j && typeof j.cookieEnc === 'string' && j.cookieEnc) {
+      doubaoCookieCache = await dpapiTextTransform('unprotect', j.cookieEnc)
+      return doubaoCookieCache
+    }
+    if (j && typeof j.cookie === 'string' && j.cookie) {   // 兼容早期明文格式
+      doubaoCookieCache = j.cookie
+      return doubaoCookieCache
+    }
+  } catch (e) {
+    if (e && e.code === 'ENOENT') { doubaoCookieCache = ''; return '' }
+    if (String((e && e.message) || e).indexOf('DPAPI') >= 0 || e instanceof SyntaxError) throw new Error('豆包 Cookie 无法读取，请重新粘贴保存')
+    // 文件存在但解密失败等：统一提示重新保存
+    if (fs.existsSync(doubaoCookieFile())) throw new Error('豆包 Cookie 无法读取，请重新粘贴保存')
+  }
+  doubaoCookieCache = ''
+  return ''
+}
+function normalizeDoubaoCookie(raw) {
+  let s = String(raw || '').trim()
+  if (/^cookie\s*:/i.test(s)) s = s.replace(/^cookie\s*:/i, '').trim()
+  if (!s || s.length > 32768 || !/^[\x20-\x7E\r\n\t]+$/.test(s)) return ''
+  const sessions = []
+  for (const part of s.split(';')) {
+    const i = part.indexOf('=')
+    if (i < 0) continue
+    if (part.slice(0, i).trim() === 'sessionid') sessions.push(part.slice(i + 1).trim())
+  }
+  if (sessions.length !== 1 || !/^[0-9a-fA-F]{32}$/.test(sessions[0])) return ''
+  return s
+}
+function doubaoWindow(limit) {
+  if (!limit || typeof limit !== 'object') return null
+  const wt = Number(limit.window_type)
+  const seconds = wt === 1 ? 18000 : (wt === 2 ? 604800 : null)
+  if (wt !== 1 && wt !== 2 && wt !== 3) return null
+  let used = null
+  if (limit.usage_exhausted === true) used = 100
+  else {
+    const total = quotaNumOrNull(limit.total_amount)
+    if (total === 0) return null
+    used = quotaNumOrNull(limit.used_percent)
+    if (used === null) {
+      const ua = quotaNumOrNull(limit.used_amount)
+      if (ua !== null && total !== null && total > 0) used = ua / total * 100
+    }
+  }
+  if (used === null || !Number.isFinite(used)) return null
+  const end = quotaNumOrNull(limit.end_time)
+  return {
+    label: wt === 1 ? '5 小时' : (wt === 2 ? '本周' : '其他额度'),
+    seconds,
+    remaining: Math.max(0, Math.min(100, 100 - used)),
+    resetAt: seconds && end ? (end >= 1e11 ? end : end * 1000) : null,
+    other: wt === 3,
+  }
+}
+function parseDoubaoQuota(json) {
+  if (json && json.code !== undefined) {
+    const code = Number(json.code)
+    if (code === 710012001) throw new Error('豆包登录已失效，请重新复制 Cookie')
+    if (code !== 0) throw new Error('豆包额度服务返回错误（' + code + '）')
+  }
+  const data = json && json.data
+  if (!data || typeof data !== 'object') throw new Error('豆包登录已失效，请重新复制 Cookie')
+  const windows = [], extra = []
+  for (const section of ['window_limit_section', 'incentive_quota_section']) {
+    const groups = data[section] && data[section].window_limit_groups
+    if (!Array.isArray(groups)) continue
+    for (const group of groups) {
+      const limits = group && group.window_limits
+      if (!Array.isArray(limits)) continue
+      for (const limit of limits) {
+        const w = doubaoWindow(limit)
+        if (!w) continue
+        const isIncentive = section === 'incentive_quota_section'
+        if (isIncentive) w.label = w.seconds ? ('活动 · ' + w.label) : '活动额度'
+        const gname = String((group.feature_group_name || '')).trim()
+        if (gname) w.label = gname + ' · ' + w.label
+        if (isIncentive || w.other) extra.push(w)
+        else windows.push(w)
+      }
+    }
+  }
+  windows.sort((a, b) => (a.seconds || 0) - (b.seconds || 0) || a.remaining - b.remaining)
+  const primary = [], seen = {}
+  for (const w of windows) {
+    const k = w.seconds || 0
+    if (seen[k]) { extra.push(w); continue }
+    seen[k] = true; primary.push(w)
+  }
+  if (!primary.length) { if (!extra.length) throw new Error('豆包账号暂未提供可读取的订阅额度'); primary.push.apply(primary, extra.splice(0)); }
+  const sub = (data.current_subscription && data.current_subscription.display) || {}
+  let plan = String(sub.short_name || '').trim() || String(sub.product_name || '').trim()
+  if (plan.indexOf('豆包') === 0) plan = plan.slice(2).trim()
+  return { plan, windows: primary, extra }
+}
+async function doubaoQuotaGet() {
+  try {
+    const cookie = await readDoubaoCookie()
+    if (!cookie) return { ok: false, provider: 'doubao', needsCookie: true, error: '还没有填写豆包 Cookie，请在下方粘贴后保存' }
+    let res
+    try {
+      res = await fetch(DOUBAO_QUOTA_URL, {
+        method: 'POST',
+        headers: {
+          Cookie: cookie, Origin: 'https://www.doubao.com', Referer: 'https://www.doubao.com/member/quota-management',
+          Accept: 'application/json, text/plain, */*', 'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36',
+        },
+        body: JSON.stringify({ product_line: 'membership' }), redirect: 'error', signal: AbortSignal.timeout(15000),
+      })
+    } catch (e) { return { ok: false, provider: 'doubao', error: '无法连接豆包额度服务（网络或代理问题）' } }
+    if (res.status === 401 || res.status === 403) return { ok: false, provider: 'doubao', error: '豆包登录已失效，请重新复制 Cookie' }
+    if (res.status === 429) return { ok: false, provider: 'doubao', error: '豆包请求过于频繁，稍后再试' }
+    if (!res.ok) return { ok: false, provider: 'doubao', error: '豆包额度服务暂不可用（' + res.status + '）' }
+    const text = await res.text()
+    if (text.length > 1024 * 1024) return { ok: false, provider: 'doubao', error: '豆包额度接口返回了无效数据' }
+    let data
+    try { data = JSON.parse(text) } catch (e) { return { ok: false, provider: 'doubao', error: '豆包额度接口返回了无效数据' } }
+    let parsed
+    try { parsed = parseDoubaoQuota(data) } catch (e) { return { ok: false, provider: 'doubao', error: String((e && e.message) || e) } }
+    const histWindows = (parsed.windows || []).slice().sort((a, b) => Number(a.remaining) - Number(b.remaining) || (a.seconds || 0) - (b.seconds || 0))
+    if (histWindows[0]) recordQuotaHistory('doubao', { at: Date.now(), remaining: histWindows[0].remaining, ref: 'doubao', resetAt: histWindows[0].resetAt })
+    return Object.assign({ ok: true, provider: 'doubao', at: Date.now() }, parsed)
+  } catch (e) { return { ok: false, provider: 'doubao', error: String((e && e.message) || e) } }
+}
+ipcMain.handle('openai-quota-get', () => openaiQuotaGet())
+ipcMain.handle('doubao-quota-get', () => doubaoQuotaGet())
+ipcMain.handle('doubao-quota-cookie-state', async () => {
+  try { return { ok: true, hasCookie: !!(await readDoubaoCookie()) } }
+  catch (e) { return { ok: true, hasCookie: true, error: String((e && e.message) || e) } }
+})
+ipcMain.handle('doubao-quota-set-cookie', async (_e, raw) => {
+  try {
+    const c = normalizeDoubaoCookie(raw)
+    if (!c) return { ok: false, error: 'Cookie 无效：需要粘贴浏览器里的 Cookie 请求头（包含唯一一个 32 位十六进制的 sessionid）' }
+    let enc
+    try { enc = String(await dpapiTextTransform('protect', c)).trim() } catch (e) { return { ok: false, error: '无法用 Windows 安全保存豆包 Cookie：' + String((e && e.message) || e).slice(0, 120) } }
+    if (!enc) return { ok: false, error: '无法用 Windows 安全保存豆包 Cookie' }
+    fs.mkdirSync(petDataDir(), { recursive: true })
+    fs.writeFileSync(doubaoCookieFile(), JSON.stringify({ version: 2, cookieEnc: enc, savedAt: Date.now() }), 'utf8')
+    doubaoCookieCache = c
+    console.log('[额度] 豆包 Cookie 已用 Windows DPAPI 加密保存（本机 pet-data/doubao-cookie.json）')
+    return { ok: true, hasCookie: true }
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) } }
+})
+ipcMain.handle('doubao-quota-clear-cookie', () => {
+  try { fs.unlinkSync(doubaoCookieFile()) } catch (e) {}
+  doubaoCookieCache = ''
+  return { ok: true, hasCookie: false }
+})
+
+// ---------------------------------------------------------------------------
+// 给气泡用的统一「当前选择来源」结果
+// ---------------------------------------------------------------------------
+function quotaShortCadence(w) {
+  if (w && w.seconds) return quotaCadence(w.seconds)
+  return String((w && w.label) || '额度')
+}
+// WorkBuddy 紧凑余额：与岛仔 compact 规则一致（k / 万 / 亿，截断不四舍五入），不带单位
+function compactWbCredits(n) {
+  const v = Number(n)
+  if (!Number.isFinite(v)) return '--'
+  const m = Math.abs(v)
+  let value = v, suffix = ''
+  if (m >= 100000000) { value = v / 100000000; suffix = '亿' }
+  else if (m >= 10000) { value = v / 10000; suffix = '万' }
+  else if (m >= 1000) { value = v / 1000; suffix = 'k' }
+  const digits = !suffix ? (m < 100 ? 1 : 0) : (Math.abs(value) < 10 ? 2 : 1)
+  const factor = Math.pow(10, digits)
+  let text = (Math.trunc(value * factor) / factor).toFixed(digits)
+  if (text.indexOf('.') >= 0) text = text.replace(/0+$/, '').replace(/\.$/, '')
+  return text + suffix
+}
+function windowQuotaToDisplay(source, name, r) {
+  if (!r || !r.ok) return { ok: false, source, name, error: (r && r.error) || '读取失败' }
+  const ws = Array.isArray(r.windows) ? r.windows.slice() : []
+  if (!ws.length) return { ok: false, source, name, error: '服务未提供周期额度' }
+  ws.sort((a, b) => a.remaining - b.remaining || (a.seconds || 0) - (b.seconds || 0))
+  const w = ws[0]
+  const pct = Math.round(w.remaining)
+  const text = quotaShortCadence(w) + ' ' + pct + '%'
+  const detail = '剩 ' + pct + '%' + (r.plan ? ' · ' + r.plan : '')
+  const title = name + (r.plan ? ' · ' + r.plan : '') + '：' + ws.map((x) => quotaShortCadence(x) + ' 剩 ' + Math.round(x.remaining) + '%').join(' · ') + ' · 更新于 ' + new Date().toTimeString().slice(0, 8)
+  return { ok: true, source, name, text, value: pct, unit: '%', detail, title, at: r.at || Date.now(), stale: false }
+}
+ipcMain.handle('quota-display-get', async () => {
+  const source = readQuotaSource()
+  try {
+    if (source === 'deepseek') return { ok: true, source: 'deepseek', name: 'DeepSeek', mode: 'deepseek' }
+    if (source === 'workbuddy') {
+      const r = await workBuddyQuotaGet()
+      const accs = r.accounts || []
+      const okA = accs.find((a) => a.ok)
+      const cA = accs.find((a) => a.cached)
+      const a = okA || cA
+      if (!a) return { ok: false, source, name: 'WorkBuddy', error: r.error || (accs[0] && accs[0].error) || '读取失败' }
+      const v = okA ? a.remaining : a.cached.remaining
+      const plan = okA ? a.plan : a.cached.plan
+      const text = compactWbCredits(v)
+      const title = 'WorkBuddy' + (a.alias && a.alias !== 'WorkBuddy' ? ' · ' + a.alias : '') + (plan ? ' · ' + plan : '') + ' · 余额 ' + (Math.round(v * 100) / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' · 更新于 ' + new Date((okA ? a.at : a.cached.at) || Date.now()).toTimeString().slice(0, 8) + (okA ? '' : '（上次缓存；' + (a.error || '') + '）')
+      return { ok: true, source, name: 'WorkBuddy', text, value: v, unit: '积分', detail: plan || '', title, at: okA ? a.at : a.cached.at, stale: !okA, error: okA ? '' : a.error }
+    }
+    if (source === 'openai') {
+      const r = await openaiQuotaGet()
+      return windowQuotaToDisplay('openai', 'OpenAI（Codex）', r)
+    }
+    if (source === 'doubao') {
+      const r = await doubaoQuotaGet()
+      return windowQuotaToDisplay('doubao', '豆包', r)
+    }
+    return { ok: false, source, error: '未知来源' }
+  } catch (e) { return { ok: false, source, error: String((e && e.message) || e) } }
+})
+
+// ---------------------------------------------------------------------------
 // 便签：一条一条记录，存到独立目录，便于以后桌面管理端直接读取/迁移
 //   %APPDATA%\aigc-desktop-pet\pet-data\notes\notes.json
 //   结构：{ version, app, kind, updatedAt, notes: [{ id, text, createdAt, updatedAt }] }
@@ -3656,6 +4354,8 @@ const notesDir = () => path.join(petDataDir(), 'notes')
 // 历史图片目录：schema/读取已移除（从未有写入者），路径仅保留给孤儿目录清理
 const notesAssetsDir = () => path.join(notesDir(), 'assets')
 const notesFile = () => path.join(notesDir(), 'notes.json')
+// 2027-01-02：便签专属文件夹 —— 拖到宠物身上的桌面文件夹默认搬到这里
+const notesFoldersDir = () => path.join(notesDir(), 'saved-folders')
 
 function emptyNotesDoc() {
   return { version: NOTES_VERSION, app: 'aigc-desktop-pet', kind: 'notes', updatedAt: null, notes: [] }
@@ -3708,16 +4408,17 @@ function normalizeNote(raw) {
   // text 仍是"纯文本摘要"：界面现在只显示它；有 parts 时取其中的文字块拼起来
   const textFromParts = parts.filter((p) => p.t === 'text').map((p) => p.v).join('\n')
   const text = (textFromParts || rawText).slice(0, 4000)
-  if (!text) return null   // 没有文字内容才丢弃（parts 现在也只承载文字）
-  // 只有待办才有提醒时间；便签是纯记录（旧数据里便签带的 dueAt 也会在这里被清掉）
+  const isFolder = raw.kind === 'folder'   // 2027-01-02：文件夹便签（说明可以为空）
+  if (!text && !isFolder) return null   // 普通便签没有文字内容才丢弃
+  // 只有待办才有提醒时间；便签/文件夹是纯记录（旧数据里便签带的 dueAt 也会在这里被清掉）
   const isTodo = raw.kind === 'todo'
   const dueAt = (isTodo && Number.isFinite(raw.dueAt)) ? raw.dueAt : null
   const repeat = (dueAt && REPEAT_CODES.indexOf(raw.repeat) >= 0) ? raw.repeat : 'once'
-  return {
+  const out = {
     id,
     text,
     parts,
-    kind: isTodo ? 'todo' : 'note',
+    kind: isTodo ? 'todo' : (isFolder ? 'folder' : 'note'),
     dueAt,
     repeat,
     remindType: 'notification',
@@ -3727,6 +4428,12 @@ function normalizeNote(raw) {
     // 保留原来的修改时间（否则每次保存都会把"所有"便签的修改时间刷成现在）
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
   }
+  if (isFolder) {
+    out.folderPath = typeof raw.folderPath === 'string' ? raw.folderPath : ''
+    if (!out.folderPath) return null
+    out.folderName = (typeof raw.folderName === 'string' && raw.folderName) ? raw.folderName : path.basename(out.folderPath)
+  }
+  return out
 }
 
 // —— 孤儿图片清理：assets/ 下"不属于任何现存记录"的目录全部删掉 ——
@@ -3773,8 +4480,9 @@ function writeNotesDoc(list) {
 }
 
 ipcMain.handle('notes-list', () => {
+  try { fs.mkdirSync(notesFoldersDir(), { recursive: true }) } catch (e) {}
   const doc = readNotesDoc()
-  return { ok: true, doc, dir: notesDir(), file: notesFile() }
+  return { ok: true, doc, dir: notesDir(), file: notesFile(), foldersDir: notesFoldersDir() }
 })
 ipcMain.handle('notes-save', (_e, list) => {
   const saved = writeNotesDoc(list)
@@ -3789,6 +4497,144 @@ ipcMain.handle('notes-reveal-dir', async () => {
     return { ok: !err, error: err || null, dir: notesDir() }
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e), dir: notesDir() }
+  }
+})
+
+// ---------------------------------------------------------------------------
+// 2027-01-02：文件夹便签
+//   桌面上的文件夹拖到宠物身上 → 复制一份到 notes\saved-folders\ → 在 notes.json 里
+//   生成一条 kind='folder' 的便签（text 是说明，folderPath / folderName 是文件夹）
+// ---------------------------------------------------------------------------
+function ensureNotesFoldersDir() {
+  fs.mkdirSync(notesFoldersDir(), { recursive: true })
+  return notesFoldersDir()
+}
+function uniqueFolderDest(baseName) {
+  const safe = String(baseName || '').replace(/[\\/:*?"<>|]/g, '_').trim() || '文件夹'
+  let dest = path.join(notesFoldersDir(), safe)
+  let i = 2
+  while (fs.existsSync(dest)) { dest = path.join(notesFoldersDir(), safe + ' (' + i + ')'); i++ }
+  return dest
+}
+function copyFolderIntoNotes(source) {
+  const src = path.resolve(String(source || ''))
+  const st = fs.statSync(src)
+  if (!st.isDirectory()) return { ok: false, reason: 'not-folder', src }
+  const dir = path.resolve(ensureNotesFoldersDir())
+  const lowSrc = src.toLowerCase()
+  const lowDir = dir.toLowerCase()
+  if (lowSrc === lowDir || lowSrc.startsWith(lowDir + path.sep)) return { ok: false, reason: 'inside', src }
+  const dest = uniqueFolderDest(path.basename(src))
+  // 2027-01-02 用户：改为复制——桌面原文件夹保留，专属文件夹里放一份副本
+  try {
+    fs.cpSync(src, dest, { recursive: true })
+  } catch (err) {
+    try { fs.rmSync(dest, { recursive: true, force: true }) } catch (e2) {}
+    throw err
+  }
+  return { ok: true, src, dest, name: path.basename(dest) }
+}
+function broadcastNotesChanged() {
+  try {
+    BrowserWindow.getAllWindows().forEach((w) => { try { w.webContents.send('notes-changed') } catch (e) {} })
+  } catch (e) {}
+}
+ipcMain.handle('notes-save-dropped-folders', (_e, payload) => {
+  const list = Array.isArray(payload) ? payload : ((payload && Array.isArray(payload.paths)) ? payload.paths : [])
+  const saved = []
+  const ignored = []
+  const errors = []
+  for (const p of list) {
+    try {
+      const src = path.resolve(String(p || ''))
+      let st = null
+      try { st = fs.statSync(src) } catch (e) { errors.push({ path: src, error: '找不到文件夹' }); continue }
+      if (!st.isDirectory()) { ignored.push({ path: src, name: path.basename(src) }); continue }
+      ensureNotesFoldersDir()
+      const r = copyFolderIntoNotes(src)
+      if (!r.ok) {
+        if (r.reason === 'not-folder') ignored.push({ path: src, name: path.basename(src) })
+        else errors.push({ path: src, error: r.reason || '复制失败' })
+        continue
+      }
+      const doc = readNotesDoc()
+      const now = Date.now()
+      const note = {
+        id: 'n_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+        text: '',
+        parts: [],
+        kind: 'folder',
+        folderPath: r.dest,
+        folderName: r.name,
+        dueAt: null,
+        repeat: 'once',
+        remindType: 'notification',
+        done: false,
+        remindedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }
+      doc.notes.unshift(note)
+      const wr = writeNotesDoc(doc.notes)
+      if (!wr.ok) {
+        // 便签没存上：删掉副本即可（桌面上的原文件夹没动）
+        try { fs.rmSync(r.dest, { recursive: true, force: true }) } catch (e) {}
+        errors.push({ path: src, error: wr.error || '保存便签失败' })
+        continue
+      }
+      saved.push({ id: note.id, name: r.name, path: r.dest, text: '' })
+    } catch (e) {
+      errors.push({ path: String(p || ''), error: String((e && e.message) || e) })
+    }
+  }
+  if (saved.length) broadcastNotesChanged()
+  if (saved.length) console.log('[便签] 已复制拖入的文件夹 ' + saved.length + ' 个 → ' + notesFoldersDir())
+  if (errors.length) console.warn('[便签] 拖入文件夹有失败：' + JSON.stringify(errors))
+  return { ok: saved.length > 0, saved, ignored, errors }
+})
+ipcMain.handle('notes-reveal-folders', async () => {
+  try {
+    ensureNotesFoldersDir()
+    const err = await shell.openPath(notesFoldersDir())
+    return { ok: !err, error: err || null, dir: notesFoldersDir() }
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e), dir: notesFoldersDir() }
+  }
+})
+ipcMain.handle('notes-open-folder', async (_e, folderPath) => {
+  try {
+    const target = path.resolve(String(folderPath || ''))
+    const root = path.resolve(notesFoldersDir()) + path.sep
+    if (!target.toLowerCase().startsWith(root.toLowerCase())) return { ok: false, error: '不在便签专属文件夹里' }
+    if (!fs.existsSync(target)) return { ok: false, error: '文件夹不存在' }
+    const err = await shell.openPath(target)
+    return { ok: !err, error: err || null, path: target }
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) }
+  }
+})
+
+// 2027-01-02 用户：删除文件夹便签 = 连同专属文件夹里的实体文件夹一起删掉
+// 只允许删 notes\saved-folders 里的路径；删实体失败就不删记录（返回错误让 UI 提示）
+ipcMain.handle('notes-delete-folder', (_e, noteId) => {
+  try {
+    const id = String(noteId || '')
+    const doc = readNotesDoc()
+    const idx = doc.notes.findIndex((n) => n && n.id === id && n.kind === 'folder')
+    if (idx < 0) return { ok: false, error: '找不到这条文件夹便签' }
+    const note = doc.notes[idx]
+    const target = path.resolve(String(note.folderPath || ''))
+    const root = path.resolve(notesFoldersDir()) + path.sep
+    if (!target.toLowerCase().startsWith(root.toLowerCase())) return { ok: false, error: '路径不在便签专属文件夹里，已拒绝删除' }
+    if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true })
+    const next = doc.notes.filter((_, i) => i !== idx)
+    const saved = writeNotesDoc(next)
+    if (!saved.ok) return { ok: false, error: saved.error || '删除后保存便签失败' }
+    broadcastNotesChanged()
+    console.log('[便签] 已删除文件夹和便签记录：' + target)
+    return { ok: true, id, path: target, total: saved.doc.notes.length }
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) }
   }
 })
 

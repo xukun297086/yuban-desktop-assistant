@@ -4,5 +4,14 @@ dist/
 release/
 tmp/
 *.log
+*.blockmap
 .DS_Store
 Thumbs.db
+
+# 本地环境与凭据
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.cer
